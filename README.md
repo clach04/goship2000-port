@@ -295,4 +295,4 @@ Reverse-engineering research for this project was supported by **[REA — Revers
 - [EU Directive 2009/24/EC — official text](https://eur-lex.europa.eu/eli/dir/2009/24/oj/eng)
 - [Third-party licences and notices](Licenses.txt)
 
-[^tested-version]: Compatibility has been tested only with the Steam edition of **Gunship 2000, version 469.085 (Islands & Ice)**. Other releases, language editions and patched versions have not been tested; compatibility is not guaranteed.
+[^tested-version]: Compatibility has been tested only with the Steam edition of **Gunship 2000, version 469.085 (Islands & Ice)**. Other releases, language editions and patched versions have not been tested; compatibility is not guaranteed. There are user reports of GOG version 2024-05-13 working.
