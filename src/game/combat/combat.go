@@ -91,6 +91,9 @@ type Objective struct {
 }
 
 type State struct {
+	coordinatedRoutes        bool
+	carrierArrival           bool
+	carrierBerths            [5]NavigationPoint
 	carrierIsland            *carrierIsland // Immutable launch geometry and entity indices.
 	ResultObserver           func(Result)   `json:"-"` // Film transport only; no gameplay/RNG.
 	Slots                    [SlotCount]Projectile

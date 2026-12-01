@@ -452,7 +452,22 @@ func (c *FrontEnd) beginFilmRecording(final *FinalPreflightConfiguration) {
 			f.Header.Simulation = replay.T5AuthoredCompatibility
 		}
 	}
-	if c.routeAcquisitionProfile() {
+	if c.carrierArrivalProfile() {
+		f.Header.Simulation = replay.CarrierArrivalCompatibility
+		if final.Mission.Inputs.MissionType == gamestate.MissionSimulated {
+			f.Header.Simulation = replay.CarrierArrivalAuthoredCompatibility
+		}
+	} else if c.carrierMastProfile() {
+		f.Header.Simulation = replay.CarrierMastCompatibility
+		if final.Mission.Inputs.MissionType == gamestate.MissionSimulated {
+			f.Header.Simulation = replay.CarrierMastAuthoredCompatibility
+		}
+	} else if c.coordinatedRoutesProfile() {
+		f.Header.Simulation = replay.CoordinatedRoutesCompatibility
+		if final.Mission.Inputs.MissionType == gamestate.MissionSimulated {
+			f.Header.Simulation = replay.CoordinatedRoutesAuthoredCompatibility
+		}
+	} else if c.routeAcquisitionProfile() {
 		f.Header.Simulation = replay.RouteAcquisitionCompatibility
 		if final.Mission.Inputs.MissionType == gamestate.MissionSimulated {
 			f.Header.Simulation = replay.RouteAcquisitionAuthoredCompatibility

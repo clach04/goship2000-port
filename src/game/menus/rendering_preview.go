@@ -34,6 +34,9 @@ type RenderingPreview struct {
 	lowCityClearance             bool
 	obstacleClearance            bool
 	corridorNavigation           bool
+	carrierMasts                 bool
+	carrierArrival               bool
+	coordinatedRoutes            bool
 	routeAcquisitionRetry        bool
 	independentManeuvers         bool
 	carrierBerths                [5]navigation.Point
@@ -222,7 +225,7 @@ func (c *FrontEnd) constructSimulation(final *FinalPreflightConfiguration) error
 	p := &RenderingPreview{p7Mechanics: p7, p6Mechanics: p6, p5Mechanics: p5, p4Mechanics: modern, formationMechanics: formation, Renderer: renderer, Initialized: initialized, Frame: make([]byte, 64000), worldFrame: make([]byte, 64000), Rate: DefaultPreviewVisualRate, Dirty: true,
 		MissionObjectHash: m.ObjectHash, SourceMissionWorld: m.World,
 		DiagnosticPolicy: "Source-backed launch/first-participation initialization; autonomous decisions and motion integration disabled. Native visual counter cadence and low16 mission-seed LFSR policy are explicit; unimplemented instrument producers remain raw initial state."}
-	p.Scene = render3d.Scene{World: wid, View: render3d.FullView(), GraphicsOptions: c.Office.Assets.World.GraphicsOptions, PaletteBank: render3d.EnvironmentPalette(switches),
+	p.Scene = render3d.Scene{OwnshipID: initialized.PlayerID, World: wid, View: render3d.FullView(), GraphicsOptions: c.Office.Assets.World.GraphicsOptions, PaletteBank: render3d.EnvironmentPalette(switches),
 		Environment: &render3d.EnvironmentState{Prefix: wid[:4], Switches: switches, RNG: initialized.RandomState}}
 	p.r11Mechanics = r11
 	p.cameraContactMechanics = cameraContact
@@ -238,6 +241,9 @@ func (c *FrontEnd) constructSimulation(final *FinalPreflightConfiguration) error
 	p.r6Mechanics = c.r6Profile()
 	p.r8Mechanics = c.r8Profile()
 	p.corridorNavigation = c.r86Profile()
+	p.carrierArrival = c.carrierArrivalProfile()
+	p.carrierMasts = c.carrierMastProfile()
+	p.coordinatedRoutes = c.coordinatedRoutesProfile()
 	p.routeAcquisitionRetry = c.routeAcquisitionProfile()
 	p.independentManeuvers = c.maneuverProfile()
 	if p.independentManeuvers && initialized.Switches&0x1000 != 0 {
@@ -379,6 +385,10 @@ func (p *RenderingPreview) draw(a *cockpit.Assets) (err error) {
 		parkingFocus = p.ViewControls.TrackedID
 	}
 	scene, parkedModels := p.parkedPresentation(scene, parkingFocus)
+	visual, nativeRotors := p.presentationVisual(scene, float64(p.visualTime)/float64(time.Second), p.presentation.mode == "smooth")
+	if p.presentation.ready {
+		p.clearDisplayedCarrierWalls(&scene, &visual, p.presentation.previous.Instances, p.presentation.current.Instances, p.presentation.alpha)
+	}
 	if !p.Inspection && (p.Cockpit.CameraMode == 3 || p.Cockpit.CameraMode == 4) {
 		focusID := p.Initialized.PlayerID
 		if p.Cockpit.CameraMode == 4 && p.ViewControls != nil {
@@ -402,7 +412,6 @@ func (p *RenderingPreview) draw(a *cockpit.Assets) (err error) {
 	if scene.Environment != nil {
 		in.HeadingPerturbation = scene.Environment.CompassShown
 	}
-	visual, nativeRotors := p.presentationVisual(scene, float64(p.visualTime)/float64(time.Second), p.presentation.mode == "smooth")
 	if (p.presentation.mode == "smooth" || nativeRotors || parkedModels || len(scene.Instances) != len(p.Scene.Instances)) && !p.Inspection {
 		copy(p.Frame, p.presentation.referenceBase)
 		if len(p.skyMask) > 0 {
@@ -807,7 +816,7 @@ func (c *FrontEnd) ConfigureRenderingInspection(options RenderingInspection) err
 // populated private owners. These bits never enter a film or user preference.
 func launchSimulationPolicy(profile string) (formation, modern bool) {
 	switch profile {
-	case "", replay.RouteAcquisitionCompatibility, replay.RouteAcquisitionAuthoredCompatibility, replay.ManeuverCompatibility, replay.ManeuverAuthoredCompatibility, replay.W31Compatibility, replay.W31AuthoredCompatibility, replay.W3Compatibility, replay.W3AuthoredCompatibility, replay.V45Compatibility, replay.V45AuthoredCompatibility, replay.U26Compatibility, replay.U26AuthoredCompatibility, replay.U25Compatibility, replay.U25AuthoredCompatibility, replay.U24Compatibility, replay.U24AuthoredCompatibility, replay.T5Compatibility, replay.T5AuthoredCompatibility, replay.R86Compatibility, replay.R86AuthoredCompatibility, replay.R83Compatibility, replay.R83AuthoredCompatibility, replay.R8Compatibility, replay.R8AuthoredCompatibility, replay.R6Compatibility, replay.R6AuthoredCompatibility, replay.R5Compatibility, replay.R5AuthoredCompatibility, replay.R4Compatibility, replay.R4AuthoredCompatibility, replay.R3Compatibility, replay.R3AuthoredCompatibility, replay.R231Compatibility, replay.R231AuthoredCompatibility, replay.R23Compatibility, replay.R23AuthoredCompatibility, replay.R221Compatibility, replay.R221AuthoredCompatibility, replay.R22Compatibility, replay.R22AuthoredCompatibility, replay.R21Compatibility, replay.R21AuthoredCompatibility, replay.R12Compatibility, replay.R12AuthoredCompatibility, replay.R11WaypointReleaseCompatibility, replay.R11WaypointReleaseAuthoredCompatibility, replay.R11AvoidanceCompatibility, replay.R11AvoidanceAuthoredCompatibility, replay.R11CameraCompatibility, replay.R11CameraAuthoredCompatibility, replay.R11Compatibility, replay.R11AuthoredCompatibility, replay.R1Compatibility, replay.R1AuthoredCompatibility, replay.P7Compatibility, replay.P7AuthoredCompatibility, replay.P6Compatibility, replay.P6AuthoredCompatibility, replay.P5Compatibility, replay.P5AuthoredCompatibility, replay.P4Compatibility, replay.P4AuthoredCompatibility:
+	case "", replay.CarrierArrivalCompatibility, replay.CarrierArrivalAuthoredCompatibility, replay.CarrierMastCompatibility, replay.CarrierMastAuthoredCompatibility, replay.CoordinatedRoutesCompatibility, replay.CoordinatedRoutesAuthoredCompatibility, replay.RouteAcquisitionCompatibility, replay.RouteAcquisitionAuthoredCompatibility, replay.ManeuverCompatibility, replay.ManeuverAuthoredCompatibility, replay.W31Compatibility, replay.W31AuthoredCompatibility, replay.W3Compatibility, replay.W3AuthoredCompatibility, replay.V45Compatibility, replay.V45AuthoredCompatibility, replay.U26Compatibility, replay.U26AuthoredCompatibility, replay.U25Compatibility, replay.U25AuthoredCompatibility, replay.U24Compatibility, replay.U24AuthoredCompatibility, replay.T5Compatibility, replay.T5AuthoredCompatibility, replay.R86Compatibility, replay.R86AuthoredCompatibility, replay.R83Compatibility, replay.R83AuthoredCompatibility, replay.R8Compatibility, replay.R8AuthoredCompatibility, replay.R6Compatibility, replay.R6AuthoredCompatibility, replay.R5Compatibility, replay.R5AuthoredCompatibility, replay.R4Compatibility, replay.R4AuthoredCompatibility, replay.R3Compatibility, replay.R3AuthoredCompatibility, replay.R231Compatibility, replay.R231AuthoredCompatibility, replay.R23Compatibility, replay.R23AuthoredCompatibility, replay.R221Compatibility, replay.R221AuthoredCompatibility, replay.R22Compatibility, replay.R22AuthoredCompatibility, replay.R21Compatibility, replay.R21AuthoredCompatibility, replay.R12Compatibility, replay.R12AuthoredCompatibility, replay.R11WaypointReleaseCompatibility, replay.R11WaypointReleaseAuthoredCompatibility, replay.R11AvoidanceCompatibility, replay.R11AvoidanceAuthoredCompatibility, replay.R11CameraCompatibility, replay.R11CameraAuthoredCompatibility, replay.R11Compatibility, replay.R11AuthoredCompatibility, replay.R1Compatibility, replay.R1AuthoredCompatibility, replay.P7Compatibility, replay.P7AuthoredCompatibility, replay.P6Compatibility, replay.P6AuthoredCompatibility, replay.P5Compatibility, replay.P5AuthoredCompatibility, replay.P4Compatibility, replay.P4AuthoredCompatibility:
 		return true, true
 	case replay.CurrentCompatibility, replay.CurrentAuthoredCompatibility:
 		return true, false

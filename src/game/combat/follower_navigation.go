@@ -433,6 +433,7 @@ func (s *State) planFollowerNavigation(actor int, e *gamestate.InitializedEntity
 		alternate    int16
 		child        bool
 	}
+	var aircraftWidth int32
 	fps := []footprint{}
 	for member := 1; member < 5; member++ {
 		v := &s.init.Entities[member]
@@ -456,6 +457,9 @@ func (s *State) planFollowerNavigation(actor int, e *gamestate.InitializedEntity
 			minz = min(minz, v[2])
 			maxz = max(maxz, v[2])
 			miny = min(miny, v[1])
+		}
+		if member == actor {
+			aircraftWidth = int32(maxx) - int32(minx)
 		}
 		fp := footprint{minY: miny, actualHeight: int16(v.Pose.Height)}
 		for _, x := range []int16{minx, 0, maxx} {
@@ -701,6 +705,31 @@ func (s *State) planFollowerNavigation(actor int, e *gamestate.InitializedEntity
 			}
 		}
 		if chosen < 0 {
+			// The last berth can be closer than half a grid cell. Align from the
+			// open side of the deck before trying the coarser overland corridor.
+			if s.coordinatedRoutes && e.Kind == 0x22 && s.carrierIsland != nil && s.carrierBerths[actor] == goal && goal != (NavigationPoint{}) && navigationDistance(start, goal) < (step/2)*(step/2) {
+				for _, row := range s.carrierIsland.rows {
+					ship := &s.init.Entities[row]
+					if !ship.Visible || ship.ModelID != 64 || navigationDistance(goal, NavigationPoint{ship.Pose.H0, ship.Pose.H1}) > 4096*4096 {
+						continue
+					}
+					// One aircraft width, rounded to the source 16-unit steering grid.
+					width := aircraftWidth
+					if width == 0 {
+						continue
+					}
+					offset := max(int32(16), width&^15)
+					islandX := int32(ship.Pose.H0) + (s.carrierIsland.left+s.carrierIsland.right)/2
+					if int32(goal.H0) < islandX {
+						offset = -offset
+					}
+					mid := NavigationPoint{uint32(int32(goal.H0) + offset), goal.H1}
+					if segment(start, mid) && segment(mid, goal) {
+						return []NavigationPoint{mid, goal}, stats
+					}
+				}
+			}
+
 			return nil, stats
 		}
 		targetID = chosen

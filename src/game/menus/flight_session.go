@@ -173,8 +173,21 @@ func (p *RenderingPreview) initializeFlight(a *assetdata.OfficeAssets, m *gamest
 	r.Combat.SetFeedbackEnabled(p.p7Mechanics)
 	r.Combat.SetOrdersEnabled(p.r1Mechanics)
 	r.Combat.SetCorridorNavigation(p.corridorNavigation)
+	if p.coordinatedRoutes {
+		var berths [5]combat.NavigationPoint
+		for i, b := range p.carrierBerths {
+			berths[i] = combat.NavigationPoint{H0: b.H0, H1: b.H1}
+		}
+		r.Combat.EnableCoordinatedRoutes(berths)
+	}
 	if p.independentManeuvers {
 		r.Combat.EnableCarrierClearance()
+	}
+	if p.carrierArrival {
+		r.Combat.EnableCarrierArrival()
+	}
+	if p.carrierMasts {
+		r.Combat.EnableCarrierMastClearance()
 	}
 	if p.admitExitWaypoint {
 		r.Combat.EnableExitWaypoint()

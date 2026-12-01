@@ -9,6 +9,7 @@ import (
 
 type drawItem struct {
 	carrier     bool
+	deckHeight  int16
 	pose        Pose
 	occupants   map[[2]int][]drawItem
 	floatIndex  int
@@ -31,6 +32,7 @@ var outerCells = []cellOffset{{-2, 2}, {2, 2}, {2, -2}, {-2, -2}, {-1, 2}, {1, 2
 var innerCells = []cellOffset{{-1, 1}, {1, 1}, {1, -1}, {-1, -1}, {0, 1}, {0, -1}, {-1, 0}, {1, 0}, {0, 0}}
 
 type frame struct {
+	deck        *carrierDepth
 	fp          *floatWorkspace
 	floatView   floatMatrix
 	floatPoints []floatVertex
@@ -49,6 +51,7 @@ type frame struct {
 	compact                         map[int][]Vector
 	visit                           func(drawItem)
 	edges                           map[byte]screenEdge
+	ownshipRotorTips                int
 	styleMask                       []byte // Accepted recipe admission only; actual ownership uses canonical spans.
 	material                        materialBinding
 	compactCallback                 int
@@ -502,6 +505,9 @@ func (f *frame) drawQueue(queue []drawItem) {
 				if err != nil || deck <= 0 || height > ship.geometry.Extent {
 					continue
 				}
+				if len(ship.geometry.Heights) > 1 {
+					ship.deckHeight, _ = world.RegionHeight(ship.geometry.Heights[1:], dx, dz, height)
+				}
 				leaf := insertionLeaf(ship.geometry, world.Vertex{dx, height, dz})
 				if ship.occupants == nil {
 					ship.occupants = make(map[[2]int][]drawItem)
@@ -609,6 +615,17 @@ func (f *frame) drawItem(item drawItem) {
 		}
 		return
 	}
+	oldRotor := f.ownshipRotorTips
+	f.ownshipRotorTips = 0
+	if item.id != "" && item.id == f.scene.OwnshipID {
+		switch item.callback {
+		case 1:
+			f.ownshipRotorTips = 8
+		case 2:
+			f.ownshipRotorTips = 10
+		}
+	}
+	defer func() { f.ownshipRotorTips = oldRotor }()
 	priorGeometry, priorCallback := f.geometryID, f.compactCallback
 	f.geometryID, f.compactCallback = item.geometry.ID, item.geometry.CompactCallback
 	defer func() { f.geometryID, f.compactCallback = priorGeometry, priorCallback }()
@@ -633,19 +650,34 @@ func (f *frame) drawItem(item drawItem) {
 	} else {
 		verts = f.verticesForInstance(g, item.matrix, item.translation, item.id)
 	}
+	if len(item.occupants) > 0 && !f.scene.SourceFillReference {
+		d := &f.r.deckScratch
+		d.inverse = slices.Grow(d.inverse[:0], len(f.dst))[:len(f.dst)]
+		clear(d.inverse)
+		d.ship, d.width = true, f.scene.Layout().Width
+		d.hull, d.deckHeight = item.geometry.Vertices, item.deckHeight
+		f.deck = d
+		defer func() { f.deck = nil }()
+	}
 	var draw func(int, int, int, int)
 	draw = func(node, depth, parent, side int) {
 		if node == 255 || node < 0 {
 			for _, aircraft := range item.occupants[[2]int{parent, side}] {
+				if f.deck != nil {
+					f.deck.ship = false
+				}
 				if f.fp == nil {
 					f.drawItem(aircraft)
-					continue
+				} else {
+					// The parent still needs its transformed vertices after this leaf.
+					shipVertices := f.fp.model
+					f.fp.model = nil
+					f.drawItem(aircraft)
+					f.fp.model, f.floatPoints = shipVertices, shipVertices
 				}
-				// The parent still needs its transformed vertices after this leaf.
-				shipVertices := f.fp.model
-				f.fp.model = nil
-				f.drawItem(aircraft)
-				f.fp.model, f.floatPoints = shipVertices, shipVertices
+				if f.deck != nil {
+					f.deck.ship = true
+				}
 			}
 			return
 		}
@@ -798,6 +830,15 @@ func (f *frame) arithmetic(err error, context string) {
 }
 
 func (f *frame) primitive(p world.Primitive, vertices []Vector, outline, terrain bool) {
+	if f.deck != nil && f.deck.ship {
+		f.deck.upper = false
+		for _, i := range p.Indices {
+			if i >= 0 && i < len(f.deck.hull) && f.deck.hull[i][1] > f.deck.deckHeight {
+				f.deck.upper = true
+				break
+			}
+		}
+	}
 	if f.fp != nil {
 		f.floatPrimitive(p, outline)
 		return
@@ -848,6 +889,9 @@ func (f *frame) primitive(p world.Primitive, vertices []Vector, outline, terrain
 		if radius > layout.X[319] {
 			f.stats.status("Projected point radius exceeds diagnostic raster domain")
 			return
+		}
+		if f.deck != nil {
+			f.deck.plane = constantDepth(float64(z))
 		}
 		f.rasterDisc(p, pos, radius, outline)
 		return
@@ -905,10 +949,23 @@ func (f *frame) primitive(p world.Primitive, vertices []Vector, outline, terrain
 		}
 		projected[i] = q
 	}
+	if f.deck != nil {
+		f.deck.projected = slices.Grow(f.deck.projected[:0], len(points))[:len(points)]
+		depths := f.deck.projected
+		for i, v := range points {
+			depths[i] = floatVertex{float64(projected[i].X), float64(projected[i].Y), float64(v[2]) / 65536}
+		}
+		f.deck.plane = projectedDepth(depths)
+	}
 	f.rasterPrimitive(p, projected, outline, depthChanged)
 }
 
 func (f *frame) rasterDisc(p world.Primitive, pos Point, radius int, outline bool) {
+	if f.deck != nil && (!f.deck.ship || f.deck.upper) {
+		extent := 2*radius + 2
+		f.protectCarrierPixels(Rect{pos.X - extent, pos.Y - extent, pos.X + extent, pos.Y + extent})
+		defer f.restoreCarrierPixels()
+	}
 	styleWord := uint16(0x0101)
 	if byte(p.Colour) == 0 && p.Colour != 0 {
 		styleWord = 0x0100
@@ -924,6 +981,16 @@ func (f *frame) rasterDisc(p world.Primitive, pos Point, radius int, outline boo
 }
 
 func (f *frame) rasterPrimitive(p world.Primitive, projected []Point, outline, depthChanged bool) {
+	if f.deck != nil && (!f.deck.ship || f.deck.upper) && len(projected) > 0 {
+		a := projected[0]
+		b := Rect{a.X, a.Y, a.X, a.Y}
+		for _, q := range projected[1:] {
+			b.Left, b.Top = min(b.Left, q.X), min(b.Top, q.Y)
+			b.Right, b.Bottom = max(b.Right, q.X), max(b.Bottom, q.Y)
+		}
+		f.protectCarrierPixels(b)
+		defer f.restoreCarrierPixels()
+	}
 	styleWord := uint16(0x0101)
 	if byte(p.Colour) == 0 && p.Colour != 0 {
 		styleWord = 0x0100
@@ -963,6 +1030,12 @@ func (f *frame) rasterPrimitive(p world.Primitive, projected []Point, outline, d
 			}
 			if err == nil {
 				err = DrawLine(f.dst, a, b, byte(p.Colour), f.view.Bounds)
+				if f.deck != nil && err == nil {
+					u, v, ok, _, _ := clipLineTarget(a, b, f.view.Bounds, f.deck.width != Width)
+					if ok {
+						visitLine(u, v, f.deck.recordPixel)
+					}
+				}
 				if err == nil && f.scene.SkyMask != nil {
 					err = DrawLine(f.scene.SkyMask, a, b, byte(SurfaceOpaque), f.view.Bounds)
 				}
@@ -986,13 +1059,25 @@ func (f *frame) rasterPrimitive(p world.Primitive, projected []Point, outline, d
 		f.stats.status("Raised PHIL terrain uses " + world.TerrainFeedbackPolicy + "; native approximation, exact live pattern unavailable.")
 	}
 	owner := f.surfaceOwnership(outline)
+	rotorShade := false
+	if f.ownshipRotorTips > 0 && p.Colour == 0 && owner != nil && f.styleMask != nil {
+		for _, idx := range p.Indices {
+			if idx >= 0 && idx < f.ownshipRotorTips {
+				rotorShade = true
+				break
+			}
+		}
+	}
+	if rotorShade {
+		owner.rotorStyle = f.styleMask
+	}
 	fallback, err := fillPolygonMaterialOwned(f.dst, projected, p.Colour, f.view.Bounds, f.scene.GraphicsOptions, f.scene.MaterialCarrier, clip, feedback, owner)
 	if !outline && (f.material.role == EUROFieldTop || fallback) {
 		if f.material.owner != 0 {
 			styleWord = uint16(f.material.owner) * 0x101
 		}
 	}
-	if f.styleMask != nil {
+	if f.styleMask != nil && !rotorShade {
 		var sc edgeClipper
 		if !depthChanged {
 			sc = f.styleClipper(p)

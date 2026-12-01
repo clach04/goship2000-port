@@ -15,10 +15,22 @@ type carrierRotor struct {
 	modelID        int
 }
 type carrierIsland struct {
+	mastBounds                   carrierBox
+	masts                        []carrierBox
+	deck                         int32
 	padding                      int32
 	rotors                       [5]carrierRotor
 	rows                         []int
 	left, right, aft, fore, roof int32
+}
+
+// EnableCarrierArrival makes accepted carrier movement own berth arrival.
+func (s *State) EnableCarrierArrival() { s.carrierArrival = true }
+
+// EnableCoordinatedRoutes selects the recorded group-start and final deck approach policy.
+func (s *State) EnableCoordinatedRoutes(berths [5]NavigationPoint) {
+	s.coordinatedRoutes = true
+	s.carrierBerths = berths
 }
 
 func (s *State) EnableCarrierClearance() {
@@ -50,7 +62,7 @@ func (s *State) EnableCarrierClearance() {
 	if err != nil || e != nil || roof <= deck || deck <= 0 {
 		return
 	}
-	island := &carrierIsland{left: int32(left), right: int32(right), aft: int32(aft), fore: int32(fore), roof: int32(roof)}
+	island := &carrierIsland{deck: int32(deck), left: int32(left), right: int32(right), aft: int32(aft), fore: int32(fore), roof: int32(roof)}
 	for i, e := range s.init.Entities {
 		if e.ModelID == carrierModel {
 			island.rows = append(island.rows, i)
@@ -130,6 +142,13 @@ func (s *State) clearCarrierContact(e *gamestate.InitializedEntity, before games
 		if right <= island.left || left >= island.right || fore <= island.aft || aft >= island.fore || bottom >= island.roof {
 			continue
 		}
+		// At a corner berth the X and Z maxima can belong to different
+		// vertices. A separating plane can prove the entire rotated model
+		// and swept rotor clear even though their bounding rectangle overlaps.
+		if s.carrierArrival && s.carrierBerths[e.FlightSlot] == (NavigationPoint{H0: e.Pose.H0, H1: e.Pose.H1}) &&
+			island.clearBerthCorner(x, z, m, g.Vertices, e.Object.Raw[1]) {
+			continue
+		}
 		if bottom+int32(int16(before.Height)-int16(e.Pose.Height)) >= island.roof {
 			e.Pose.Height += uint16(island.roof - bottom)
 		} else {
@@ -149,4 +168,87 @@ func (s *State) clearCarrierContact(e *gamestate.InitializedEntity, before games
 		}
 		s.syncDeath(e)
 	}
+}
+
+// ClearDisplayedRotor bends only the interior of a displayed turn around the
+// nearest island corner. The span endpoints and the flight state stay with
+// their logical owners. A circular footprint covers every animated blade phase.
+func (s *State) ClearDisplayedRotor(slot int, in *render3d.Instance, frac *render3d.PoseFraction) {
+	island := s.carrierIsland
+	if island == nil || slot <= 0 || slot >= len(island.rotors) {
+		return
+	}
+	rotor := island.rotors[slot]
+	if rotor.modelID != in.ModelID || rotor.radius == 0 {
+		return
+	}
+	for _, row := range island.rows {
+		ship := &s.init.Entities[row]
+		if !ship.Visible || ship.ModelID != 64 {
+			continue
+		}
+		x, z := float64(int32(in.H0-ship.Pose.H0))+frac.Position[0], float64(int32(in.H1-ship.Pose.H1))+frac.Position[2]
+		y := float64(int32(int16(in.Height))-int32(int16(ship.Pose.Height))) + frac.Position[1]
+		r := float64(rotor.radius) + 1 // animated vertex rounding
+		extent := r + math.Abs(float64(rotor.height))
+		if x < float64(island.left)-extent || x > float64(island.right)+extent || z < float64(island.aft)-extent || z > float64(island.fore)+extent || y > float64(island.roof)+extent {
+			continue
+		}
+		m := render3d.Rotation(in.Angles, s.assets.Sine, false)
+		hub := float64(rotor.height) / 16384
+		x += hub * float64(m[0][1])
+		z += hub * float64(m[2][1])
+		if y+hub*float64(m[1][1])-r*math.Hypot(float64(m[1][0]), float64(m[1][2]))/16384 > float64(island.roof) {
+			continue
+		}
+		cx := max(float64(island.left), min(float64(island.right), x))
+		cz := max(float64(island.aft), min(float64(island.fore), z))
+		dx, dz := x-cx, z-cz
+		d := math.Hypot(dx, dz)
+		if dx == 0 || dz == 0 || d >= r {
+			continue
+		}
+		for _, axis := range []struct {
+			pos   *uint32
+			rem   *float64
+			delta float64
+		}{{&in.H0, &frac.Position[0], dx}, {&in.H1, &frac.Position[2], dz}} {
+			v := float64(*axis.pos) + *axis.rem + axis.delta*(r/d-1)
+			*axis.pos = uint32(math.Round(v))
+			*axis.rem = v - float64(*axis.pos)
+		}
+	}
+}
+
+func (c *carrierIsland) clearBerthCorner(x, z int32, m render3d.Matrix, vertices []world.Vertex, callback byte) bool {
+	dx := float64(max(c.left, min(x, c.right)) - x)
+	dz := float64(max(c.aft, min(z, c.fore)) - z)
+	if dx == 0 || dz == 0 {
+		return false
+	}
+	// Project into the model frame. A unit of clearance also covers
+	// truncation at the contact controller's fixed-point boundary.
+	distance := math.Hypot(dx, dz)
+	var axis [3]float64
+	for j := range axis {
+		axis[j] = (dx*float64(m[0][j]) + dz*float64(m[2][j])) / (16384 * distance)
+	}
+	tips := 0
+	switch callback {
+	case 1:
+		tips = 8
+	case 2:
+		tips = 10
+	}
+	for i, v := range vertices {
+		y := float64(v[1]) * axis[1]
+		extent := float64(v[0])*axis[0] + y + float64(v[2])*axis[2]
+		if i < tips {
+			extent = y + math.Hypot(float64(v[0]), float64(v[2]))*math.Hypot(axis[0], axis[2])
+		}
+		if extent >= distance-2 {
+			return false
+		}
+	}
+	return true
 }

@@ -523,6 +523,7 @@ func (c *FrontEnd) replayFrame(pointer bool) []byte {
 							if scene.FloatingGeometry {
 								retainInstanceFraction(&scene, before, current, in, v.alpha)
 							}
+							p.clearDisplayedCarrierTurn(&scene, &in, v.alpha)
 							break
 						}
 					}
@@ -553,6 +554,10 @@ func (c *FrontEnd) replayFrame(pointer bool) []byte {
 		}
 		scene = p.displayAirSupport(scene)
 		scene, _ = p.parkedPresentation(scene, parkingFocus)
+		visual, _ := p.presentationVisual(scene, v.alpha, p.presentation.mode == "smooth" && p.Flight.State.Terminal == nil)
+		if p.Flight.State.Terminal == nil {
+			p.clearDisplayedCarrierWalls(&scene, &visual, v.previousInstances, p.instances, v.alpha)
+		}
 		if v.Actor >= 0 && v.Actor < len(p.Initialized.Entities) {
 			id := p.Initialized.Entities[v.Actor].ID
 			for _, focus := range scene.Instances {
@@ -562,7 +567,6 @@ func (c *FrontEnd) replayFrame(pointer bool) []byte {
 				}
 			}
 		}
-		visual, _ := p.presentationVisual(scene, v.alpha, p.presentation.mode == "smooth" && p.Flight.State.Terminal == nil)
 		if _, e := p.Renderer.Draw(scene, &visual, v.frame); e != nil {
 			c.reportDiagnostic("replay", "Film view unavailable.", nil)
 		}

@@ -175,6 +175,9 @@ func (s *State) advanceLogisticsFollowers(in Input, systems *flight.Systems) ([]
 			}
 			if err == nil && s.carrierIsland != nil {
 				s.clearCarrierContact(e, before)
+				if len(s.carrierIsland.masts) != 0 {
+					s.clearCarrierMasts(e, before)
+				}
 			}
 			if err != nil {
 				s.dispatcherScratchKnown = false
@@ -332,6 +335,7 @@ func (s *State) followerForward(actor int, in Input, shift uint, decrement bool,
 func (s *State) advanceApproach(actor int, in Input, systems *flight.Systems) error {
 	m := s.init
 	e := &m.Entities[actor]
+	before := e.Pose
 	q, err := s.assets.ContactHeight(m.World, deathQuery(e.Pose), s.deathQueryObjects())
 	if err != nil {
 		return err
@@ -361,6 +365,17 @@ func (s *State) advanceApproach(actor int, in Input, systems *flight.Systems) er
 	e.Pose.Height = uint16(q)
 	if q == -1 {
 		e.Pose.Height = 8
+	}
+	if s.carrierArrival && s.carrierIsland != nil && q == int16(s.carrierIsland.deck) {
+		proposed := e.Pose
+		s.clearCarrierContact(e, before)
+		s.clearCarrierMasts(e, before)
+		if e.Pose != proposed {
+			// A redirected final step must be tested for actual deck contact
+			// on the next visit before servicing or publishing touchdown.
+			s.syncDeath(e)
+			return nil
+		}
 	}
 	e.Participation, e.Kind, e.ControlRaw[1] = 0, 0x20, 2
 	binary.LittleEndian.PutUint16(e.ControlRaw[6:], 0)

@@ -141,7 +141,12 @@ func (c *FrontEnd) drawEditorPlacedSymbols(frame []byte, overview bool) {
 		}
 		//A search/destination marker is a second record. It must never move
 		//the actual unit/goal glyph away from its physical descriptor.
-		if p.Search != nil {
+		if e.Held && e.Kind == 2 && e.SearchRole == p.Role {
+			if e.Shadow != nil {
+				x, y = c.editorScreen(e.Shadow.X, e.Shadow.Y)
+				c.editorSearchSymbol(frame, p.Role, x, y)
+			}
+		} else if p.Search != nil {
 			x, y = c.editorScreen(p.Search.X, p.Search.Y)
 			c.editorSearchSymbol(frame, p.Role, x, y)
 		} else if p.Route != nil {
@@ -150,20 +155,20 @@ func (c *FrontEnd) drawEditorPlacedSymbols(frame []byte, overview bool) {
 		}
 	}
 	if overview {
-		for _, p := range e.Document.Placements {
+		for _, p := range e.placementDocument().Placements {
 			if p.Role == "defender" {
 				draw(p)
 			}
 		}
 	} else {
-		for i := len(e.Document.Placements) - 1; i >= 0; i-- {
-			if p := e.Document.Placements[i]; p.Role == "defender" {
+		for i := len(e.placementDocument().Placements) - 1; i >= 0; i-- {
+			if p := e.placementDocument().Placements[i]; p.Role == "defender" {
 				draw(p)
 			}
 		}
 	}
 	for _, role := range []string{"base", "FARP", "primary", "secondary"} {
-		for _, p := range e.Document.Placements {
+		for _, p := range e.placementDocument().Placements {
 			if p.Role == role {
 				draw(p)
 			}

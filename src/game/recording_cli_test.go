@@ -7,7 +7,7 @@ import (
 )
 
 func TestRecordingCLIRejectsBeforeOpeningApplication(t *testing.T) {
-	for _, arg := range []string{"0", "-1", "257", "1.5", "999999999999999999999999999"} {
+	for _, arg := range []string{"0", "-1", "1025", "1.5", "999999999999999999999999999"} {
 		root := filepath.Join(t.TempDir(), "must-not-exist")
 		if code := runNormal([]string{"-app-dir", root, "-replay-max-mib", arg}); code == 0 {
 			t.Fatal("invalid admitted", arg)

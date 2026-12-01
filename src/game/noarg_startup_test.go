@@ -110,7 +110,10 @@ func TestSourceEquivalentNoArgumentPreparation(t *testing.T) {
 		if e == nil || !bytes.Contains(out, []byte("this binary was built with -tags headless")) || !bytes.Contains(out, []byte("Player packs: "+filepath.Join(app, "saves"))) {
 			t.Fatalf("ordinary entry didnot reach post-readiness headless boundary: %v\n%s", e, out)
 		}
-		preparing := bytes.Contains(out, []byte("Preparing assets from "+filepath.Join(sourceModule, "original")))
+		preparing := bytes.Contains(out, []byte("Preparing assets from "))
+		if preparing && !bytes.Contains(out, []byte("Preparing assets from Custom — "+filepath.Join(sourceModule, "original")+" ...")) {
+			t.Fatalf("unexpected preparation source: %s", out)
+		}
 		if preparing != (iteration == 0) {
 			t.Fatalf("unexpected preparation iteration%d: %s", iteration, out)
 		}

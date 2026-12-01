@@ -212,6 +212,9 @@ func (f *frame) floatPrimitive(p world.Primitive, outline bool) {
 		}
 		radius := int(256 * float64(p.Radius) * float64(layout.Width) / (Width * v[2]))
 		if radius >= 0 && radius <= layout.X[319] {
+			if f.deck != nil {
+				f.deck.plane = constantDepth(v[2])
+			}
 			f.rasterDisc(p, pos, radius, outline)
 		}
 		return
@@ -235,6 +238,9 @@ func (f *frame) floatPrimitive(p world.Primitive, outline bool) {
 				continue
 			}
 			a, b = f.projectFloat(a, f.view.DepthScale), f.projectFloat(b, f.view.DepthScale)
+			if f.deck != nil {
+				f.deck.plane = projectedDepth([]floatVertex{a, b})
+			}
 			if clipSegment(&a, &b, screen[:]) {
 				line := [2]Point{floatPixel(a), floatPixel(b)}
 				f.rasterPrimitive(p, line[:], outline, true)
@@ -247,6 +253,9 @@ func (f *frame) floatPrimitive(p world.Primitive, outline bool) {
 	}
 	for i, v := range w.polygon {
 		w.polygon[i] = f.projectFloat(v, f.view.DepthScale)
+	}
+	if f.deck != nil && len(w.polygon) > 0 {
+		f.deck.plane = projectedDepth(w.polygon)
 	}
 	for _, plane := range screen {
 		w.clip(plane)

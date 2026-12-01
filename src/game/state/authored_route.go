@@ -90,20 +90,31 @@ func authoredPlannedRoute(data *assetdata.MissionGenerationData, d *AuthoredDocu
 	}
 	return out, nil
 }
+
+// PreviewAuthoredRoutePoint changes only the candidate values. The saved
+// placement and any prior route remain owned by the editor document.
+func PreviewAuthoredRoutePoint(data *assetdata.MissionGenerationData, d AuthoredDocument, p AuthoredPlacement, x, y int) ([][2]int, error) {
+	setRouteCandidate(&d, &p, x, y)
+	return AuthoredRouteDisplay(data, &d, p)
+}
+
+func setRouteCandidate(d *AuthoredDocument, p *AuthoredPlacement, x, y int) {
+	d.Compiler = AuthoredCompilerP5
+	if d.Support != nil {
+		d.Compiler = AuthoredCompilerSupportP5
+	}
+	p.Route = &AuthoredRoute{Profile: AuthoredRouteProfile, X: x, Y: y}
+}
+
 func SetAuthoredRoutePoint(data *assetdata.MissionGenerationData, d *AuthoredDocument, role string, x, y int) error {
 	q, err := CloneAuthored(d)
 	if err != nil {
 		return err
 	}
-	if q.Support != nil {
-		q.Compiler = AuthoredCompilerSupportP5
-	} else {
-		q.Compiler = AuthoredCompilerP5
-	}
 	for i := range q.Placements {
 		p := &q.Placements[i]
 		if p.Role == role && p.Kind == 2 {
-			p.Route = &AuthoredRoute{Profile: AuthoredRouteProfile, X: x, Y: y}
+			setRouteCandidate(q, p, x, y)
 			if _, err = authoredPlannedRoute(data, q, *p); err != nil {
 				return err
 			}

@@ -2,7 +2,7 @@
 
 **Gunship 2000 (MS-DOS, 1991) port for modern desktop platforms**
 
-**Version:** 1.RC1-W5.4 · **Platforms:** Windows x64, Linux x64 and Linux ARM64
+**Version:** 1.RC1-W5.7 · **Platforms:** Windows x64, Linux x64 and Linux ARM64
 
 **Validated On:** Windows x64 (10 and 11), Raspbian Worm (Raspberry Pi5), and Linux x64 (Ubuntu 26.04 LTS)
 

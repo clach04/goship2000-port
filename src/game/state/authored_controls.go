@@ -65,6 +65,10 @@ func AuthoredComponents(data *assetdata.MissionGenerationData, d *AuthoredDocume
 // The retained goal carrier already owns the source origin and destination.
 // Static goals have no destination and therefore no invented path.
 func AuthoredDisplayPaths(d *AuthoredDocument) [][][2]int {
+	return AuthoredDisplayPathsExcept(d, "")
+}
+
+func AuthoredDisplayPathsExcept(d *AuthoredDocument, editingRole string) [][][2]int {
 	if d != nil && d.Generated != nil {
 		var out [][][2]int
 		placements := map[string]AuthoredPlacement{}
@@ -74,6 +78,9 @@ func AuthoredDisplayPaths(d *AuthoredDocument) [][][2]int {
 			}
 		}
 		for _, g := range d.Generated.Groups {
+			if editingRole != "" && d.Generated.GoalOwners[editingRole] == g.ID {
+				continue
+			}
 			p, ok := placements[g.ID]
 			if !ok {
 				continue
@@ -95,6 +102,9 @@ func AuthoredDisplayPaths(d *AuthoredDocument) [][][2]int {
 	}
 	var out [][][2]int
 	for _, role := range []string{"primary", "secondary"} {
+		if role == editingRole {
+			continue
+		}
 		g, ok := d.Initial.Layout.Objectives[role]
 		if !ok || g.Endpoint == nil {
 			continue

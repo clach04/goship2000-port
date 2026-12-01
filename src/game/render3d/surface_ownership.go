@@ -111,19 +111,29 @@ func (o SurfaceOwner) SourceGround() SurfaceOwner {
 }
 
 type spanOwnership struct {
-	feedback *world.TerrainFeedback
-	mask     []byte
-	material materialBinding
-	fallback bool
-	sparse   bool // Normal display needs only new84 and B4/pad coverage.
+	deck       *carrierDepth
+	rotorStyle []byte
+	feedback   *world.TerrainFeedback
+	mask       []byte
+	material   materialBinding
+	fallback   bool
+	sparse     bool // Normal display needs only new84 and B4/pad coverage.
 }
 
 func (o *spanOwnership) span(dst []byte, y, l, r int, word uint16) {
+	if o != nil && o.deck != nil {
+		o.deck.recordSpan(y, l, r, word, rasterlayout.FromPixels(len(dst)))
+	}
 	if o == nil || len(o.mask) != len(dst) {
 		return
 	}
 	layout := rasterlayout.FromPixels(len(dst))
 	base := y * layout.Width
+	if o.rotorStyle != nil {
+		for i := base + l; i <= base+r; i++ {
+			o.rotorStyle[i] = byte(rotorFieldStyle(SurfaceOwner(o.rotorStyle[i]), dst[i]))
+		}
+	}
 	owner := byte(SurfaceOpaque)
 	if o.material.role == EUROFieldTop || o.fallback {
 		if o.material.owner != 0 {
@@ -202,7 +212,11 @@ func (o *spanOwnership) span(dst []byte, y, l, r int, word uint16) {
 	}
 }
 func (f *frame) surfaceOwnership(outline bool) *spanOwnership {
-	if f.scene.SkyMask == nil {
+	var deck *carrierDepth
+	if f.deck != nil {
+		deck = f.deck
+	}
+	if f.scene.SkyMask == nil && deck == nil {
 		return nil
 	}
 	d := f.material
@@ -213,5 +227,5 @@ func (f *frame) surfaceOwnership(outline bool) *spanOwnership {
 	if f.material.owner == byte(SurfaceBrown) && f.styleMask != nil && f.r.Assets.TerrainFeedback.Ready() {
 		feedback = f.r.Assets.TerrainFeedback
 	}
-	return &spanOwnership{feedback: feedback, mask: f.scene.SkyMask, material: d, sparse: f.sparseOwners}
+	return &spanOwnership{deck: deck, feedback: feedback, mask: f.scene.SkyMask, material: d, sparse: f.sparseOwners}
 }

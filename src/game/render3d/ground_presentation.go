@@ -43,6 +43,8 @@ func ResolveGroundPresentation(dst *image.RGBA, indexed, mask []byte, palette co
 		return color.RGBA{byte((uint16(a.R) + uint16(b.R) + 1) / 2), byte((uint16(a.G) + uint16(b.G) + 1) / 2), byte((uint16(a.B) + uint16(b.B) + 1) / 2), 255}
 	}
 	flat(SurfaceFieldTop, blend(a, z))
+	flat(rotorTopOnce, blend(rgb(0x8a), rgb(0x8d)))
+	flat(rotorTopTwice, blend(rgb(0x89), rgb(0x8e)))
 	// Each admitted brown/ochre missing-carrier field uses its source bit-clear
 	// pair, lo and lo XOR 7. Other material branches keep their own recipes.
 	for _, f := range [...]struct {
@@ -116,11 +118,37 @@ func (r groundInkRange) admits(index byte) bool {
 	return (index >= r.first && index <= r.last) || index == r.extra
 }
 
+// Source word zero shades each high palette index with (index | 2) - 1.
+// Apply that mapping to both members of the resolved pair on each layer.
+const (
+	rotorTopOnce  SurfaceOwner = 0xb0
+	rotorTopTwice SurfaceOwner = 0xb1
+)
+
+func rotorFieldStyle(o SurfaceOwner, ink byte) SurfaceOwner {
+	if !allowedGroundInk[o].admits(ink) {
+		return SurfaceOpaque
+	}
+	switch o {
+	case SurfaceFieldSide:
+		return o
+	case SurfaceFieldTop, rotorTopTwice:
+		return rotorTopOnce
+	case rotorTopOnce:
+		return rotorTopTwice
+	}
+	return SurfaceOpaque
+}
+
 var allowedGroundInk = func() (rules [256]groundInkRange) {
 	for i := range rules {
 		owner := SurfaceOwner(i)
 		var first, last, extra byte
 		switch owner.SourceGround() {
+		case rotorTopOnce:
+			first, last, extra = 0x8a, 0x8a, 0x8d
+		case rotorTopTwice:
+			first, last, extra = 0x89, 0x89, 0x8e
 		case SurfaceFieldTop:
 			first, last, extra = 0x89, 0x89, 0x8c
 		case SurfaceBrown:

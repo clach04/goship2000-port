@@ -136,3 +136,36 @@ func TestOrdinaryHelicopterFinitePathAndDeath(t *testing.T) {
 		t.Fatal("B6A7 uses source29E8 fall", e)
 	}
 }
+
+func TestColdHelicopterMembersKeepRouteAlive(t *testing.T) {
+	for _, loss := range []bool{false, true} {
+		s, in := groundFixture(t)
+		s.EnableCoordinatedRoutes([5]NavigationPoint{})
+		head, child := &s.init.Entities[9], &s.init.Entities[10]
+		child.Kind, child.Participation = 0, 0
+		start := head.Pose
+		for i := 0; i < 200; i++ {
+			if err := s.advanceRouteHeader(9, in); err != nil {
+				t.Fatal(i, err)
+			}
+			if !loss || i < 5 {
+				if err := s.advanceOrdinaryHelicopter(10, in); err != nil {
+					t.Fatal(i, err)
+				}
+			}
+			if i == 3 && (head.Participation != 1 || head.Pose == start || child.Pose.H1 == start.H1) {
+				t.Fatal("group failed to progress", i, head.Pose, child.Pose)
+			}
+			if head.Participation == 4 {
+				break
+			}
+		}
+		if head.Participation != 4 {
+			t.Fatal("route did not retire")
+		}
+		terminal := s.init.Paths[len(s.init.Paths)-1].Point
+		if (head.Pose.H1 == uint32(terminal.Y)) == loss {
+			t.Fatal("unexpected retirement position", loss, head.Pose, terminal)
+		}
+	}
+}

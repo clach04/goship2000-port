@@ -11,7 +11,19 @@ import (
 	"strings"
 )
 
+type routePreviewKey struct {
+	document         *gamestate.AuthoredDocument
+	data             *assetdata.MissionGenerationData
+	world            string
+	group            gamestate.AuthoredPlacement
+	initial, support bool
+	cellX, cellY     int
+}
+
 type MissionEditor struct {
+	routeDraft             *gamestate.AuthoredDocument
+	previewKey             routePreviewKey
+	previewLine            [][2]int
 	MovingGroup            string
 	SupportEditFingerprint string
 	LiftedFARP             *gamestate.AuthoredPlacement // source205C detached held record; never saved
@@ -46,6 +58,14 @@ type MissionEditor struct {
 	StatusOwnerText                              string
 	StatusUIAge                                  uint32
 	StatusShown                                  bool
+}
+
+// During Intercept placement the map shows both clicks as one unpublished edit.
+func (e *MissionEditor) placementDocument() *gamestate.AuthoredDocument {
+	if e.routeDraft != nil {
+		return e.routeDraft
+	}
+	return e.Document
 }
 
 func (c *FrontEnd) editorAssets() *assetdata.EditorAssets { return c.Office.Assets.Editor }
@@ -210,6 +230,11 @@ func (c *FrontEnd) editorHit(x, y int) int {
 	if e.Stage == "exit" || e.Stage == "abort" || e.Stage == "title" || e.Stage == "numeric" {
 		return -1
 	}
+	return c.editorPanelHit(x, y)
+}
+
+func (c *FrontEnd) editorPanelHit(x, y int) int {
+	e, a := c.Editor, c.editorAssets()
 	if e.View.Detail && editorInclusive(x, y, e.View.referenceBounds()) {
 		return 201
 	}
@@ -521,7 +546,7 @@ func (c *FrontEnd) editorPlace() error {
 	if e.SearchRole != "" {
 		var err error
 		if e.Kind == 2 {
-			err = gamestate.SetAuthoredRoutePoint(c.editorData(), e.Document, e.SearchRole, x, y)
+			err = gamestate.SetAuthoredRoutePoint(c.editorData(), e.placementDocument(), e.SearchRole, x, y)
 		} else {
 			err = gamestate.SetAuthoredSearchPoint(c.editorData(), e.Document, e.SearchRole, x, y)
 		}
@@ -530,12 +555,18 @@ func (c *FrontEnd) editorPlace() error {
 			c.recordDiagnostic(slog.LevelWarn, "editor", e.Status, err)
 			return nil
 		}
+		e.Document = e.placementDocument()
 		e.Dirty = true
 		e.Status = ""
 		c.editorReleaseCommand()
 		return nil
 	}
-	err := c.placeEditorOption(e.Document, e.Role, e.Kind, e.Options[e.Option], x, y)
+	document := e.Document
+	if e.Kind == 2 && (e.Role == "primary" || e.Role == "secondary") {
+		draft := *document
+		document = &draft
+	}
+	err := c.placeEditorOption(document, e.Role, e.Kind, e.Options[e.Option], x, y)
 	if err != nil {
 		e.Status = err.Error()
 		c.recordDiagnostic(slog.LevelWarn, "editor", e.Status, err)
@@ -549,15 +580,20 @@ func (c *FrontEnd) editorPlace() error {
 			}
 		}
 	}
-	e.Dirty = true
+	if document != e.Document {
+		e.routeDraft = document
+	} else {
+		e.Dirty = true
+	}
 	e.optionCache = nil
 	e.Status = ""
 	if (e.Role == "primary" || e.Role == "secondary") && e.Kind <= 2 {
 		if e.Kind == 2 {
-			for _, p := range e.Document.Placements {
+			for _, p := range document.Placements {
 				if p.Role == e.Role && p.Route != nil && p.Route.Profile == gamestate.AuthoredTrainRouteProfile {
 					//Preset Train carries its copied terminal path already. The
 					//source never asks for an invented second destination.
+					e.Document, e.Dirty = document, true
 					c.editorReleaseCommand()
 					return nil
 				}
@@ -884,6 +920,26 @@ func (c *FrontEnd) handleEditor(a Actions) error {
 	if e.Stage == "numeric" {
 		return c.handleEditorNumeric(a)
 	}
+	// Only a fresh click on an exposed panel control can replace a pending
+	// placement. Popup rows and both map viewports keep their own input.
+	if select1 && a.PointerPressed && a.Inside && (e.Stage == "option" || e.Stage == "kind" || e.Stage == "edit" && e.Held) {
+		hit := c.editorPanelHit(a.X, a.Y)
+		if hit > 0 && hit < 200 && c.editorHit(a.X, a.Y) < 400 {
+			if (hit == 18 || hit == 19) && e.Role == "defender" {
+				c.editorControlCommand(hit)
+				return nil
+			}
+			if e.Stage != "edit" {
+				c.editorEndPopup()
+			}
+			if hit != e.Category || e.Role != "defender" || !e.Held {
+				c.editorReleaseCommand()
+			}
+			e.Stage = "edit"
+			e.CursorX, e.CursorY = a.X, a.Y
+			return c.editorPanelCommand(hit)
+		}
+	}
 	if handled, err := c.handleEditorControlPopup(a, pointerActivity, select1, select2); handled {
 		return err
 	}
@@ -979,6 +1035,9 @@ func (c *FrontEnd) handleEditor(a Actions) error {
 		return nil
 	}
 	for _, r := range a.Text {
+		if e.routeDraft != nil && strings.ContainsRune("bBfFpPsSxXnNvVtTwWuUlLaAdD0123456789", r) {
+			c.editorReleaseCommand()
+		}
 		switch r {
 		case 'b', 'B':
 			return c.editorArm("base", 0, 0)
@@ -1055,19 +1114,25 @@ func (c *FrontEnd) handleEditor(a Actions) error {
 	}
 	if select1 {
 		hit := c.editorHit(e.CursorX, e.CursorY)
-		switch {
-		case hit == 200:
+		if hit == 200 {
 			return c.editorPlace()
-		case hit >= 101:
-			return c.editorParameter(hit - 100)
-		case hit >= 1 && hit <= 10:
-			return c.editorArm("defender", 0, hit)
-		case hit >= 12 && hit <= 19:
-			c.editorViewCommand(hit)
 		}
+		return c.editorPanelCommand(hit)
 	}
 	if select2 && editorInclusive(e.CursorX, e.CursorY, c.editorMapBounds()) {
 		return c.editorPickUp()
+	}
+	return nil
+}
+
+func (c *FrontEnd) editorPanelCommand(hit int) error {
+	switch {
+	case hit >= 101 && hit < 200:
+		return c.editorParameter(hit - 100)
+	case hit >= 1 && hit <= 10:
+		return c.editorArm("defender", 0, hit)
+	case hit >= 12 && hit <= 19:
+		c.editorViewCommand(hit)
 	}
 	return nil
 }
@@ -1283,6 +1348,9 @@ func (c *FrontEnd) editorReleaseCommand() {
 	if e == nil {
 		return
 	}
+	e.routeDraft = nil
+	e.previewKey = routePreviewKey{}
+	e.previewLine = nil
 	e.MovingGroup = ""
 	e.SearchRole = ""
 	e.LiftedFARP = nil

@@ -178,6 +178,34 @@ func (s *State) advanceFollowerRoute(actor int, in Input) error {
 	}
 	canExit := corridor && s.init.Stores != nil && actor < len(s.init.Stores.Damage) && s.init.Stores.Damage[actor][9] == 0
 	if uint16(distance) < 8 && (!corridor || canExit) {
+		// The final return controller snaps to its berth before handing off to
+		// descent. Resolve that move before consuming the waypoint or notifying.
+		last := index == 3 || binary.LittleEndian.Uint32(e.ControlRaw[off+10:]) == 0
+		if s.carrierArrival && s.carrierIsland != nil && e.Kind == 0x22 && !corridor && last && s.carrierBerths[actor] == (NavigationPoint{H0: x, H1: z}) {
+			// A wide rotor can require tangential clearance at a flat wall
+			// even when parked. Derive the reachable contact point for this
+			// assigned berth with the ordinary lower-island contact rule.
+			parked := *e
+			parked.Pose.H0, parked.Pose.H1 = x, z
+			parked.Pose.Height = uint16(s.carrierIsland.deck)
+			parked.Pose.Angles = [3]uint16{}
+			s.clearCarrierContact(&parked, parked.Pose)
+			x, z = parked.Pose.H0, parked.Pose.H1
+
+			before := e.Pose
+			e.Pose.H0, e.Pose.H1 = x, z
+			s.clearCarrierContact(e, before)
+			s.clearCarrierMasts(e, before)
+			if e.Pose.H0 != x || e.Pose.H1 != z {
+				// Turn toward the parked attitude. Dispatch checks this
+				// deflected step and turn together before the next visit.
+				for i, v := range e.Pose.Angles {
+					e.Pose.Angles[i] = uint16(int16(v) >> 1)
+				}
+				s.syncDeath(e)
+				return nil
+			}
+		}
 		s.ResetRouteAvoidance(actor)
 		s.ResetNavigation(actor)
 		if index < 3 && binary.LittleEndian.Uint32(e.ControlRaw[off+10:]) != 0 {

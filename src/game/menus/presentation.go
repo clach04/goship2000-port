@@ -5,6 +5,7 @@ import (
 	"gunship2000-assets/game/cockpit"
 	"gunship2000-assets/game/render3d"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -175,6 +176,7 @@ func (p *RenderingPreview) presentationInputs() (render3d.Scene, cockpit.Inputs)
 			if scene.FloatingGeometry {
 				retainInstanceFraction(&scene, a.Instances[i], b.Instances[i], scene.Instances[i], t)
 			}
+			p.clearDisplayedCarrierTurn(&scene, &scene.Instances[i], t)
 		}
 	}
 	// Only continuous display values interpolate. Stores, warnings, modes, gear,
@@ -250,4 +252,64 @@ func (p *RenderingPreview) commitReferenceFrame(a *cockpit.Assets) error {
 	p.Stats, err = p.Renderer.Draw(scene, &p.Visual, p.worldFrame)
 	p.presentation.referenceDirty = false
 	return err
+}
+
+func (p *RenderingPreview) clearDisplayedCarrierTurn(scene *render3d.Scene, in *render3d.Instance, t float64) {
+	if t <= 0 || t >= 1 || p.Flight == nil || p.Flight.Combat == nil || in.ID == "" {
+		return
+	}
+	for slot, id := range scene.DeckCrew {
+		if slot == 0 || id != in.ID {
+			continue
+		}
+		frac := scene.InstanceFractions[id]
+		before := frac
+		p.Flight.Combat.ClearDisplayedRotor(slot, in, &frac)
+		if scene.FloatingGeometry && frac != before {
+			if scene.InstanceFractions == nil {
+				scene.InstanceFractions = make(map[string]render3d.PoseFraction)
+			}
+			scene.InstanceFractions[id] = frac
+		}
+		return
+	}
+}
+
+// Resolve flat faces against the displayed mesh, after private rotor animation
+// and before observer-camera positioning. Only deck-crew display copies move.
+func (p *RenderingPreview) clearDisplayedCarrierWalls(scene *render3d.Scene, visual *render3d.VisualState, previous, current []render3d.Instance, alpha float64) {
+	if alpha <= 0 || alpha >= 1 || p.Inspection || p.Flight == nil || p.Flight.Combat == nil || p.presentation.mode != "smooth" {
+		return
+	}
+	for i := range scene.Instances {
+		in := &scene.Instances[i]
+		if in.ID == "" || !slices.Contains(scene.DeckCrew[1:], in.ID) {
+			continue
+		}
+		find := func(instances []render3d.Instance) (render3d.Instance, bool) {
+			for _, pose := range instances {
+				if pose.ID == in.ID && pose.ModelID == in.ModelID {
+					return pose, true
+				}
+			}
+			return render3d.Instance{}, false
+		}
+		from, ok := find(previous)
+		if !ok {
+			continue
+		}
+		to, ok := find(current)
+		if !ok {
+			continue
+		}
+		frac := scene.InstanceFractions[in.ID]
+		before := frac
+		p.Flight.Combat.ClearDisplayedWall(p.Renderer, visual, from, to, in, &frac, scene.FloatingGeometry)
+		if scene.FloatingGeometry && frac != before {
+			if scene.InstanceFractions == nil {
+				scene.InstanceFractions = make(map[string]render3d.PoseFraction)
+			}
+			scene.InstanceFractions[in.ID] = frac
+		}
+	}
 }

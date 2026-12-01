@@ -70,7 +70,7 @@ func TestEndingMissingFuelRecoversEquivalentCampaignFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if film.Header.Simulation != replay.RouteAcquisitionCompatibility {
+	if film.Header.Simulation != replay.CarrierArrivalCompatibility {
 		t.Fatal(film.Header.Simulation)
 	}
 	q, err := NewFilmPlayback(c.Office.Assets, film, c.Runtime)

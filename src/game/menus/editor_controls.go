@@ -525,13 +525,17 @@ func editorCString(b []byte) string {
 
 func (c *FrontEnd) drawEditorPaths(frame []byte) {
 	d := c.Editor.Document
-	lines := gamestate.AuthoredDisplayPaths(d)
+	editingRole := ""
+	if c.Editor.Held && c.Editor.Kind == 2 {
+		editingRole = c.Editor.SearchRole
+	}
+	lines := gamestate.AuthoredDisplayPathsExcept(d, editingRole)
 	if d.Initial == nil {
 		if c.Editor.routeOverlayCache == nil {
 			c.Editor.routeOverlayCache = make(map[editorRouteKey][][2]int)
 		}
 		for _, p := range d.Placements {
-			if p.Route == nil {
+			if p.Route == nil || p.Role == editingRole {
 				continue
 			}
 			key := editorRouteKey{d.World, p.ID, p.Formation, p.Component, p.X, p.Y, p.Route.X, p.Route.Y, p.Route.Profile}
@@ -551,11 +555,15 @@ func (c *FrontEnd) drawEditorPaths(frame []byte) {
 		}
 	}
 	for _, line := range lines {
-		for i := 1; i < len(line); i++ {
-			x0, y0 := c.editorScreen(line[i-1][0], line[i-1][1])
-			x1, y1 := c.editorScreen(line[i][0], line[i][1])
-			c.editorClippedControlLine(frame, x0, y0, x1, y1, 3)
-		}
+		c.drawEditorRoute(frame, line)
+	}
+}
+
+func (c *FrontEnd) drawEditorRoute(frame []byte, line [][2]int) {
+	for i := 1; i < len(line); i++ {
+		x0, y0 := c.editorScreen(line[i-1][0], line[i-1][1])
+		x1, y1 := c.editorScreen(line[i][0], line[i][1])
+		c.editorClippedControlLine(frame, x0, y0, x1, y1, 3)
 	}
 }
 

@@ -50,6 +50,32 @@ func (c *FrontEnd) editorIconRow(frame []byte, index, x, y int, shadow bool, row
 		}
 	}
 }
+
+// Keep the planner result in map coordinates so both panes can project it.
+func (c *FrontEnd) drawEditorDestinationGuide(frame []byte) {
+	e := c.Editor
+	if !e.Held || e.Kind != 2 || e.SearchRole == "" || e.Shadow == nil {
+		return
+	}
+	d := e.placementDocument()
+	for _, group := range d.Placements {
+		if group.Role == e.SearchRole {
+			x, y := e.Shadow.X, e.Shadow.Y
+			if x < 0 || y < 0 || x >= 1536 || y >= 1152 {
+				return
+			}
+			key := routePreviewKey{d, c.editorData(), d.World, group, d.Initial != nil, d.Support != nil, x / 24, y / 18}
+			if key != e.previewKey {
+				e.previewKey = key
+				// A rejected cell has no line. Remember it until a planner input changes.
+				e.previewLine, _ = gamestate.PreviewAuthoredRoutePoint(key.data, *d, group, x, y)
+			}
+			c.drawEditorRoute(frame, e.previewLine)
+			return
+		}
+	}
+}
+
 func (c *FrontEnd) editorFrame() []byte {
 	a, e := c.editorAssets(), c.Editor
 	if a == nil || e == nil {
@@ -128,7 +154,7 @@ func (c *FrontEnd) editorFrame() []byte {
 	}
 	assetdata.OfficeFill(frame, 228, 106, 88, 7, 202)
 	c.text(frame, 3, vis, 228, 106, 15)
-	displayDocument := e.Document
+	displayDocument := e.placementDocument()
 	if e.SupportCancelled != nil && e.Document.SupportMemory == nil {
 		q := *e.Document
 		q.Support = e.SupportCancelled
@@ -148,6 +174,7 @@ func (c *FrontEnd) editorFrame() []byte {
 	//registry through the binary32 detail transform or clip.
 	e.paintOverview = true
 	c.drawEditorMapOverlays(frame)
+	c.drawEditorDestinationGuide(frame)
 	c.drawEditorPlacedSymbols(frame, true)
 	e.paintOverview = false
 	c.drawEditorDetail(frame)
@@ -158,6 +185,7 @@ func (c *FrontEnd) editorFrame() []byte {
 		if e.Paths || e.All {
 			c.drawEditorPaths(frame)
 		}
+		c.drawEditorDestinationGuide(frame)
 		c.drawEditorPlacedSymbols(frame, false)
 	}
 	if e.Held && e.Shadow != nil {
@@ -176,7 +204,9 @@ func (c *FrontEnd) editorFrame() []byte {
 		x, y := c.editorScreen(p.X, p.Y)
 		r := c.editorMapBounds()
 		_ = assetdata.OfficeLine(frame, max(r[0], min(r[0]+r[2], e.CursorX)), max(r[1], min(r[1]+r[3], e.CursorY)), max(r[0], min(r[0]+r[2], x)), max(r[1], min(r[1]+r[3], y)), 8)
-		c.editorIcon(frame, index, x, y, true)
+		if e.Kind != 2 || e.SearchRole == "" {
+			c.editorIcon(frame, index, x, y, true)
+		}
 	}
 	c.drawEditorReference(frame)
 	//370's map status belongs to the underlying editor bank. Modal729e and

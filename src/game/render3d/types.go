@@ -83,6 +83,7 @@ type PoseFraction struct {
 }
 
 type Scene struct {
+	OwnshipID         string                  `json:"-"`
 	DeckCrew          [5]string               `json:"-"` // Aircraft whose models can occupy the carrier BSP.
 	FloatingGeometry  bool                    `json:"-"`
 	CameraFraction    PoseFraction            `json:"-"`
@@ -144,6 +145,7 @@ type Renderer struct {
 	// it is fully reset for every draw, including resize and diagnostic requests.
 	ownerScratch, styleScratch []byte
 	floatScratch               floatWorkspace
+	deckScratch                carrierDepth
 }
 
 func New(assets *world.Bundle) (*Renderer, error) {

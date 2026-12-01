@@ -21,8 +21,20 @@ func (c *FrontEnd) r83Profile() bool {
 	return c.r86Profile() || c.simulationProfile == replay.R83Compatibility || c.simulationProfile == replay.R83AuthoredCompatibility
 }
 
+func (c *FrontEnd) carrierArrivalProfile() bool {
+	return (c.simulationProfile == "" && c.filmIsolation == nil) || c.simulationProfile == replay.CarrierArrivalCompatibility || c.simulationProfile == replay.CarrierArrivalAuthoredCompatibility
+}
+
+func (c *FrontEnd) carrierMastProfile() bool {
+	return c.carrierArrivalProfile() || c.simulationProfile == replay.CarrierMastCompatibility || c.simulationProfile == replay.CarrierMastAuthoredCompatibility
+}
+
+func (c *FrontEnd) coordinatedRoutesProfile() bool {
+	return c.simulationProfile == "" || c.carrierMastProfile() || c.simulationProfile == replay.CoordinatedRoutesCompatibility || c.simulationProfile == replay.CoordinatedRoutesAuthoredCompatibility
+}
+
 func (c *FrontEnd) routeAcquisitionProfile() bool {
-	return c.simulationProfile == "" || c.simulationProfile == replay.RouteAcquisitionCompatibility || c.simulationProfile == replay.RouteAcquisitionAuthoredCompatibility
+	return c.coordinatedRoutesProfile() || c.simulationProfile == replay.RouteAcquisitionCompatibility || c.simulationProfile == replay.RouteAcquisitionAuthoredCompatibility
 }
 
 func (c *FrontEnd) maneuverProfile() bool {

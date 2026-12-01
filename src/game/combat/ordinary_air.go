@@ -25,6 +25,10 @@ func (s *State) advanceOrdinaryHelicopter(row int, in Input) error {
 			if err != nil {
 				return err
 			}
+			// This first visit also confirms a live child to the preceding PATH header.
+			if s.coordinatedRoutes {
+				leader.DynamicRaw[2] &^= 0x80
+			}
 			e.RawMotion, leader.RawMotion = 40, 40
 			e.Pose.Angles, e.Pose.H0, e.Pose.H1, e.Pose.Height = leader.Pose.Angles, x, z, leader.Pose.Height
 			s.syncDeath(leader)
