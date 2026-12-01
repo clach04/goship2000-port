@@ -2,19 +2,19 @@
 
 **Gunship 2000 (MS-DOS, 1991) port for modern desktop platforms**
 
-**Version:** 1.RC1-W5.7 · **Platforms:** Windows x64, Linux x64 and Linux ARM64
+**Version:** 1.RC1-W5.4 · **Platforms:** Windows x64, Linux x64 and Linux ARM64 (macOS-Experimental)
 
 **Validated On:** Windows x64 (10 and 11), Raspbian Worm (Raspberry Pi5), and Linux x64 (Ubuntu 26.04 LTS)
 
 **Requirements**: 1.5Ghz Potato CPU (Slowest tested on was AMD GX-215JJ) and 1Gb (linux)/2Gb (windows) of RAM for Legacy Mode (320x200, 10fps/60fps). Recommended 4Gb of RAM for smooth operations and large replays, and a half decent modern cpu for higher resolutions.
 
 ## Update Log
-**DIRECT DOWNLOAD (Latest Release 1.RC1-W5.4)**: [*[Windows x64](../../releases/download/1.RC1-W5.4/goship2000-prod-windows-amd64-v1.RC1-W5.4.zip)*] [*[Linux x64](../../releases/download/1.RC1-W5.4/goship2000-prod-linux-amd64-v1.RC1-W5.4.tar.gz)*] [*[Arm64](../../releases/download/1.RC1-W5.4/goship2000-prod-linux-arm64-v1.RC1-W5.4.tar.gz)*] (*Upon first run game will do a one time asset processing, it might take a moment
+**DIRECT DOWNLOAD (Latest Release 1.RC1-W5.4)**: [*[Windows x64](../../releases/download/1.RC1-W5.4/goship2000-prod-windows-amd64-v1.RC1-W5.4.zip)*] [*[Linux x64](../../releases/download/1.RC1-W5.4/goship2000-prod-linux-amd64-v1.RC1-W5.4.tar.gz)*] [*[Arm64](../../releases/download/1.RC1-W5.4/goship2000-prod-linux-arm64-v1.RC1-W5.4.tar.gz)*] [*[macOS-Experimental](../../releases/tag/1.RC1-W3.5-macos)*] (*Upon first run game will do a one time asset processing, it might take a moment*)
 
 ### Beta Release 1.RC1-W5.4 
 
 New Features:
-- **Optimized replay system** with protobuffers ans S2 compression. No more big stutters in fast forward mode. `IMPORTANT: If you have any existing replays that you would like to be able to play, run setup utility and select "Convert Replays" once`
+- **Optimized replay system** with protobuffers and S2 compression. No more big stutters in fast forward mode. `IMPORTANT: If you have any existing replays that you would like to be able to play, run setup utility and select "Convert Replays" once`
 - Added in-flight **Save** feature! See [Save Feature](#save-feature-in-flight) for details.
 - **GOG Installation auto-detection**. (If you have both Steam and GOG copies, Steam is used by default. `You can change those settings in setup`)
 - **Setup now uses its own graphical** window instead of native terminal. Fixes **XBOX Controller** and other controller **axis mapping issues** on **windows** systems.
@@ -51,7 +51,7 @@ Bug Fixes:
 
 <!-- Maintainer: add your repository’s Releases and Issues links here after publication. -->
 
-[QUICK START GUIDE](#quick-start) · [HOTAS Support](#controller-setup-full-hotas-support) · [Graphics Settings](#graphics-options) · [Port Settings](#port-settings) · [Building Instructions](#building-from-source) · [Screenshots](#screenshots) · [Legal notice](#legal-notice)
+[QUICK START GUIDE](#quick-start) · [TROUBLESHOOTING](#troubleshooting) · [HOTAS Support](#controller-setup-full-hotas-support) · [Graphics Settings](#graphics-options) · [Port Settings](#port-settings) · [Building Instructions](#building-from-source) · [Screenshots](#screenshots) · [Legal notice](#legal-notice)
 
 ## Main Features
 
@@ -70,8 +70,7 @@ Bug Fixes:
 - Full Legacy Vanilla graphics support (320x200, 10fps, integer rendering engine) and copy protection support (Set in Setup)
 
 ### Known Issues
-- "Observe and Report..." missions are still almost impossible to complete (like in vanilla ;)
-- Replays may stutter on the forward speed due to used JSON storage and compression method. WIP on optimizing them with protobuffers.
+- Possible graphic texture glitch on EUR scenarios when looking at green fields from Mast
 
 The project is in release-candidate testing. Bug reports and reproducible recordings are welcome.
 
@@ -84,6 +83,10 @@ Choose your graphics and controls, then **Save & Exit**.
 6. Launch `gs2000.exe` on Windows or `./gs2000` on Linux. The first launch prepares the required assets from your original installation.
 
 For Raspberry Pi, use a 64-bit Linux installation with a working desktop graphics stack. Hardware GLES support depends on the installed graphics libraries and drivers; see the package’s platform notes.
+
+## Troubleshooting
+
+- If you run into any issues with openGL renderer on linux systems use `LIBGL_ALWAYS_SOFTWARE=1 ./gs2000` to start GoShip in pure software mode. 
 
 ## Screenshots
 
@@ -292,4 +295,4 @@ Reverse-engineering research for this project was supported by **[REA — Revers
 - [EU Directive 2009/24/EC — official text](https://eur-lex.europa.eu/eli/dir/2009/24/oj/eng)
 - [Third-party licences and notices](Licenses.txt)
 
-[^tested-version]: Compatibility has been tested only with the Steam edition of **Gunship 2000, version 469.085 (Islands & Ice)**. Other releases, language editions and patched versions have not been tested; compatibility is not guaranteed.
+[^tested-version]: Compatibility has been tested only with the Steam edition of **Gunship 2000, version 469.085 (Islands & Ice)**. Other releases, language editions and patched versions have not been tested; compatibility is not guaranteed. There are user reports of GOG version 2024-05-13 working.
