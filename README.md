@@ -1,5 +1,7 @@
 # GoShip 2000
 
+### Port is 100% **feature complete** when compared to *vanilla*. Remaining features are requested port extensions like *amiga AGA sound support*
+
 **Gunship 2000 (MS-DOS, 1991) port for modern desktop platforms**
 
 **Version:** 1.RC1-W5.7 · **Platforms:** Windows x64, Linux x64 and Linux ARM64 (macOS-Experimental)
