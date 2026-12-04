@@ -1,6 +1,6 @@
 # GoShip 2000
 
-### Port is 100% **feature complete** as compared to *vanilla*. Remaining are some features requests and bugfixing before 1.0 release.
+### Port is 100% **feature complete** as compared to *vanilla*. Remaining are some extra feature requests and bugfixing before 1.0 release.
 
 **Gunship 2000 (MS-DOS, 1991) port for modern desktop platforms**
 
