@@ -223,7 +223,7 @@ The **supported versions** are **AGA 3.32** and **CD32** (in theory).
 To get started:
 - Create folder `original` in your **goship directory**
 - Copy either 4 **ADF** disk files, or the **LHA/LHZ** archive into that folder
-- Sound assets will be parsed **upon run of the game** or you can manually **rebuild assets** in setup.
+- Sound assets will be parsed **upon running the game** or you can manually **rebuild assets** in setup.
 - After that opration in **SETUP/SOUND** Menu **Amiga** options should be unlocked. You can tailor the experience to your liking.
 - Amiga asset files are stored in **SAVES** directory so You wont have to parse them again after update. 
 
