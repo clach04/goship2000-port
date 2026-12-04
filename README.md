@@ -13,6 +13,13 @@
 ## Update Log
 **DIRECT DOWNLOAD (Latest Release 1.RC1-W5.7)**: [*[Windows x64](../../releases/download/1.RC1-W5.7/goship2000-prod-windows-amd64-v1.RC1-W5.7.zip)*] [*[Linux x64](../../releases/download/1.RC1-W5.7/goship2000-prod-linux-amd64-v1.RC1-W5.7.tar.gz)*] [*[Arm64](../../releases/download/1.RC1-W5.7/goship2000-prod-linux-arm64-v1.RC1-W5.7.tar.gz)*] [*[macOS-Experimental **W5.4 old**](../../releases/tag/1.RC1-W5.4-macos)*] (*Upon first run game will do a one time asset processing, it might take a moment*)
 
+### Beta Release 1.RC1-W6.0 
+
+- Added support for Amiga AGA Sound set. See [Amiga AGA Soundset support](#amiga-aga-soundset-support) for details.
+- Increased terminal animation length
+- `Selector #1` can now skip logo's an animations same as `space`
+
+
 ### Beta Release 1.RC1-W5.7 Patch 
 
 - Fixed an issue where in some cases Moving Attack Helicopter group was not moving.
@@ -201,13 +208,29 @@ Editable missions use **`.g2m`** files and published recordings use **`.g2r`** f
        width="600">
 </p>
 
-- Once saved, press `Alt+L` to open **Load Popup**, then `ENTER` to **load** or `Esc` to **cancel**. You can load as many times as you want during the mission.
+- Once saved, press `Alt+L` to open **Load Popup**, then `ENTER` to **load** or `Esc` to **cancel**. You can load as many times as you want during the mission. 
 <p align="left">
   <img src="docs/screenshots/LoadPopup.png"
        alt="Load"
        width="600">
 </p>
 
+## Amiga AGA Soundset support
+
+To enable Amiga AGA Soundset support you first need to **provide your own copy** of Gunship 2000 AGA for Amiga. This version was tested mostly with the files provided on *archive.org* **ADF** and **LHA/LHZ** files are supported as long as they contain the proper checksum for AGA sound files. ECS version is **not supported**.
+
+To get started:
+- Create folder `original` in your **goship directory**
+- Copy either 4 **ADF** disk files, or the **LHA/LHZ** archive into that folder
+- Sound assets will be parsed **upon run of the game** or you can manually **rebuild assets** in setup.
+- After that opration in **SETUP/SOUND** Menu **Amiga** options should be unlocked. You can tailor the experience to your liking.
+- Amiga asset files are stored in **SAVES** directory so You wont have to parse them again after update. 
+
+<p align="left">
+  <img src="docs/screenshots/setupamiga.png"
+       alt="Load"
+       width="600">
+</p>
 
 ## Optional legacy copy protection
 

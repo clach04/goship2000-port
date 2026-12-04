@@ -441,6 +441,8 @@ func (c *FrontEnd) finishSortieResult() error {
 	}
 	c.sceneEndConfirmation = false
 	c.fade = nil
+	crash := c.crash
+	c.crash = nil // A rejected or failed result cannot retain a previous scene.
 	if c.Mission.ResultLaunch == nil {
 		why := c.Mission.ResultUnavailable
 		return c.rejectSortieResult(fmt.Errorf("%s", why), "")
@@ -467,5 +469,10 @@ func (c *FrontEnd) finishSortieResult() error {
 	}
 	diagnostics.Phase("debrief awaiting acknowledgment")
 	diagnostics.Info("career", "Result staged; final acknowledgment required")
+	if crash != nil {
+		c.crash = crash
+		c.Screen = ScreenCrash
+		return nil
+	}
 	return c.enterSortieDebrief()
 }

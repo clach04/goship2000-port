@@ -7,11 +7,19 @@ import (
 	"strings"
 )
 
-func dialog(title, message string) error {
+func interactiveDesktop() bool {
+	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+}
+
+func dialog(title, message string, warning bool) error {
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return errors.New("no graphical display")
 	}
-	for _, args := range [][]string{{"zenity", "--error", "--title", title, "--text", message, "--no-markup", "--width", "720", "--ok-label", "OK"}, {"kdialog", "--title", title, "--error", message}, {"xmessage", "-title", title, "-buttons", "OK:0", "-geometry", "720x300", "-center", message}} {
+	zenity, kde := "--error", "--error"
+	if warning {
+		zenity, kde = "--warning", "--sorry"
+	}
+	for _, args := range [][]string{{"zenity", zenity, "--title", title, "--text", message, "--no-markup", "--width", "720", "--ok-label", "OK"}, {"kdialog", "--title", title, kde, message}, {"xmessage", "-title", title, "-buttons", "OK:0", "-geometry", "720x300", "-center", message}} {
 		path, e := exec.LookPath(args[0])
 		if e != nil {
 			continue

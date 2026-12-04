@@ -1,0 +1,23 @@
+package setupui
+
+import "gunship2000-assets/game/configuration"
+
+func soundEditionRows() []Setting {
+	choices := []string{string(configuration.EditionPC), string(configuration.EditionAmiga)}
+	row := func(id string, field func(*configuration.AudioConfig) *configuration.AudioEdition) Setting {
+		return Setting{ID: id, Kind: "choice", Choices: choices, Get: func(c *configuration.Config) string { return string(field(&c.Audio).EffectivePreference()) }, Set: func(c *configuration.Config, v string) error {
+			*field(&c.Audio) = configuration.AudioEdition(v).EffectivePreference()
+			return nil
+		}}
+	}
+	return []Setting{
+		{ID: "sound_preset", Kind: "choice", Choices: choices, Get: func(c *configuration.Config) string { return c.Audio.Preset() }, Set: func(c *configuration.Config, v string) error {
+			c.Audio.AudioEditions = configuration.UniformEditions(configuration.AudioEdition(v).EffectivePreference())
+			return nil
+		}},
+		row("music_edition", func(a *configuration.AudioConfig) *configuration.AudioEdition { return &a.Music }),
+		row("effects_edition", func(a *configuration.AudioConfig) *configuration.AudioEdition { return &a.Effects }),
+		row("speech_edition", func(a *configuration.AudioConfig) *configuration.AudioEdition { return &a.Speech }),
+		row("rotor_edition", func(a *configuration.AudioConfig) *configuration.AudioEdition { return &a.Rotor }),
+	}
+}

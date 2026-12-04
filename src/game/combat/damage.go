@@ -68,7 +68,7 @@ func (s *State) hit(target, shooter int, definition byte, count int16, in Input)
 			command = 0x10
 		}
 	}
-	s.sound(in, -1, command, "9a9c:9b63")
+	s.soundAt(in, -1, command, "9a9c:9b63", target)
 	score := int16(binary.LittleEndian.Uint16(e.Object.Raw[27:]))
 	s.Score += score
 	flags := e.Object.Raw[0]

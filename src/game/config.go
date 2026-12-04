@@ -15,7 +15,7 @@ type AudioConfig = configuration.AudioConfig
 
 func (c AppConfig) audioPreferences() *sound.AudioPreferences {
 	// Defaults are applied before JSON decoding: explicit zero stays silent.
-	return &sound.AudioPreferences{MusicMode: c.Audio.MusicMode, MusicVolume: float64(c.MusicVolume) / 100, EffectsVolume: float64(c.SoundEffectsVolume) / 100, SpeechMuted: !c.SpeechEnabled}
+	return &sound.AudioPreferences{Editions: c.Audio.AudioEditions, FormationAmbience: c.AmigaSquadFormationAmbience, MusicMode: c.Audio.MusicMode, MusicVolume: float64(c.MusicVolume) / 100, EffectsVolume: float64(c.SoundEffectsVolume) / 100, SpeechMuted: !c.SpeechEnabled}
 }
 
 type ApplicationPaths struct {

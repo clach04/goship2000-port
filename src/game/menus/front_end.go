@@ -5,6 +5,7 @@ import (
 	assetdata "gunship2000-assets/game/assets"
 	"gunship2000-assets/game/configuration"
 	"gunship2000-assets/game/replay"
+	sound "gunship2000-assets/game/sounds"
 	gamestate "gunship2000-assets/game/state"
 	"image"
 	"path/filepath"
@@ -30,6 +31,7 @@ const (
 	ScreenOutfit              Screen = "outfit"
 	ScreenOrdnance            Screen = "ordnance"
 	ScreenScene               Screen = "scene_preview"
+	ScreenCrash               Screen = "crash_presentation"
 	ScreenSceneInitialization Screen = "scene_initializing"
 	ScreenDebrief             Screen = "debrief"
 	ScreenFilms               Screen = "mission_films"
@@ -46,6 +48,7 @@ type RosterDraft struct {
 }
 
 type FrontEnd struct {
+	crash            *crashPresentation
 	gps              preflightGPSConfig
 	SimplifiedFields bool // Host display preference, including during film playback and practice.
 
@@ -237,7 +240,7 @@ func (c *FrontEnd) Tick() error {
 		c.tickDebrief()
 	case ScreenScene:
 		return c.tickGPS() // Modal GPS input has a UI owner; flight/visual clocks remain paused.
-	case ScreenSceneInitialization:
+	case ScreenCrash, ScreenSceneInitialization:
 		return nil // Presentation acknowledgement and elapsed time own this stage.
 	case ScreenInterstitial, ScreenBriefing, ScreenPapers, ScreenSettings, ScreenPaperTransition, ScreenOutfit, ScreenOrdnance:
 		c.tickMission()
@@ -466,13 +469,18 @@ func (c *FrontEnd) Handle(a Actions) error {
 		}
 		c.sceneEndConfirmation = false
 		c.quitFadeBackground = nil
-		if c.fade != nil {
+		if c.crash != nil && (c.Screen == ScreenScene || c.Screen == ScreenCrash) {
+			c.quitFadeBackground = c.crash.draw(nil)
+		} else if c.fade != nil {
 			c.quitFadeBackground = c.fadeSource()
 		}
 		c.quitBackground = c.frameBody()
 		c.previousScreen = c.Screen
 		c.Screen = ScreenQuit
 		return nil
+	}
+	if c.crash != nil && (c.Screen == ScreenScene || c.Screen == ScreenCrash) {
+		return nil // Automatic crash pictures receive no player acknowledgement.
 	}
 	if a.EndMission && c.Screen == ScreenScene {
 		c.quitFadeBackground = nil
@@ -494,7 +502,7 @@ func (c *FrontEnd) Handle(a Actions) error {
 		return nil // The input latch still consumes held presses during presentation.
 	}
 	if c.Screen == ScreenStartup {
-		if a.Skip || a.Cancel {
+		if a.Skip || a.Selector1 || a.Cancel {
 			c.Startup.Skip()
 			if c.Startup.Done {
 				c.releaseStartup()
@@ -619,7 +627,7 @@ func (c *FrontEnd) Handle(a Actions) error {
 			c.emitAudioCue(gs4Computer)
 			c.Office.CycleComputerMode()
 		case 8:
-			c.emitAudioCue(gs4Entry)
+			c.emitAudioCue(sound.FilmLibraryEntry)
 			return c.openFilmLibrary(false, "", "")
 		case 9:
 			viewed := c.viewedOfficeState()

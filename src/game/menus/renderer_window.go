@@ -180,6 +180,8 @@ func RunOfficeWindow(o *Office, options WindowOptions) error {
 	lastScreenKey, stableScreenFrames := "", 0
 	shortcuts := windowShortcuts{}
 	var point pointWindow
+	var crashInputRelease bool
+	var crashClockSuspended bool
 
 	keyMakes := make([]int32, 0, 16)
 	logNotice := ""
@@ -435,11 +437,20 @@ func RunOfficeWindow(o *Office, options WindowOptions) error {
 				[4]bool{rl.IsKeyPressed(rl.KeyLeft) || rl.IsKeyPressed(rl.KeyKp4), rl.IsKeyPressed(rl.KeyRight) || rl.IsKeyPressed(rl.KeyKp6), rl.IsKeyPressed(rl.KeyUp) || rl.IsKeyPressed(rl.KeyKp8), rl.IsKeyPressed(rl.KeyDown) || rl.IsKeyPressed(rl.KeyKp2)},
 				[4]bool{rl.IsKeyPressedRepeat(rl.KeyLeft) || rl.IsKeyPressedRepeat(rl.KeyKp4), rl.IsKeyPressedRepeat(rl.KeyRight) || rl.IsKeyPressedRepeat(rl.KeyKp6), rl.IsKeyPressedRepeat(rl.KeyUp) || rl.IsKeyPressedRepeat(rl.KeyKp8), rl.IsKeyPressedRepeat(rl.KeyDown) || rl.IsKeyPressedRepeat(rl.KeyKp2)})
 
+			if c.Screen == ScreenDebrief && crashInputRelease {
+				// Key repeat and the character queue can outlive a physical make.
+				// A crash has no dismissal, so only a new make can act on its result.
+				held := len(heldKeys) > 0 || b.LeftMouse || b.RightMouse || b.Space || b.Enter
+				if held && !a.Close && !a.Quit {
+					a = Actions{}
+				}
+				crashInputRelease = held
+			}
 			if c.Screen == ScreenDebrief {
 				// A bare Alt/Shift must not acknowledge a result while the user
 				// is preparing a shortcut such as Alt+Q. Other screens retain
 				// their accepted key handling; this is new debrief ownership.
-				a.AnyKey = debriefKey
+				a.AnyKey = debriefKey && !crashInputRelease
 			}
 			if c.Screen == ScreenScene && c.Rendering != nil || c.Screen == ScreenReplay && c.Viewer != nil && c.Viewer.Practice {
 				// Expansion keyboard profile: Space selects ordnance; Enter is Selector1.
@@ -594,6 +605,18 @@ func RunOfficeWindow(o *Office, options WindowOptions) error {
 			}
 			// Preparation failures are logged once by their reached outcome owner.
 			_ = options.FrontEnd.AdvanceSceneInitialization(elapsed)
+			suspended := !rl.IsWindowFocused() || rl.IsWindowMinimized() || options.FrontEnd.Screen == ScreenQuit
+			if !suspended && !crashClockSuspended {
+				wasCrash := options.FrontEnd.Screen == ScreenCrash
+				if err := options.FrontEnd.advanceCrashClock(elapsed); err != nil {
+					return err
+				}
+				if wasCrash && options.FrontEnd.Screen == ScreenDebrief {
+					b := latch.previous
+					crashInputRelease = len(heldKeys) > 0 || b.LeftMouse || b.RightMouse || b.Space || b.Enter
+				}
+			}
+			crashClockSuspended = suspended
 			if err := options.FrontEnd.AdvanceReplay(elapsed); err != nil {
 				options.FrontEnd.recordDiagnostic(slog.LevelWarn, "replay", "Replay update rejected", err)
 			}
@@ -621,6 +644,12 @@ func RunOfficeWindow(o *Office, options WindowOptions) error {
 					audioBoundaries = append(audioBoundaries, map[string]any{"frame": frame, "screen": c.Screen, "previous_screen": c.previousScreen, "audio": audio.Status()})
 					lastAudioBoundary = key
 				}
+			}
+		}
+		if audio == nil && options.FrontEnd != nil {
+			c := options.FrontEnd
+			if owner := c.crashOwner(); owner != nil && (c.Screen != ScreenReplay || !c.Viewer.Fast && !c.Viewer.Next && !c.Viewer.fastSpeechBatch && !c.Viewer.skipCrash && c.Viewer.DemoSkip == 0) {
+				owner.beginCrashPresentation(false)
 			}
 		}
 		var compositionStart time.Time

@@ -81,7 +81,7 @@ func (p *AudioPlayer) PlayGS2Event(event, argument uint16) error {
 	if digital, found := p.assets.GS2Digital[event]; found && argument == 0 {
 		p.combatCommands++
 		p.lastCombatEvent = event
-		p.queueGS2Digital(event, digital)
+		p.playEditionDigital(event, digital)
 		return nil
 	}
 	if !ok || argument != 0 {
@@ -95,6 +95,9 @@ func (p *AudioPlayer) PlayGS2Event(event, argument uint16) error {
 		if err := stream.GS2Command(command); err != nil {
 			p.rotorFailure = err.Error()
 			return err
+		}
+		if event == 0x17 && p.amigaRotor != nil {
+			p.projectileSound = true
 		}
 		return nil
 	}

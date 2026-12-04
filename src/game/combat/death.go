@@ -74,7 +74,7 @@ func (s *State) advanceDeathRow(row int, in Input) (bool, error) {
 			s.syncDeath(leader)
 		}
 		e.DynamicRaw[2] = 0
-		if err := s.replaceDestroyed(row, oldTest); err != nil {
+		if err := s.replaceDestroyed(row, oldTest, false); err != nil {
 			return false, err
 		}
 		return false, nil
@@ -106,7 +106,7 @@ func (s *State) advanceDeathRow(row int, in Input) (bool, error) {
 		e.Pose.Height = uint16(h)
 	}
 	e.DynamicRaw[2] = 0
-	if err := s.replaceDestroyed(row, true); err != nil {
+	if err := s.replaceDestroyed(row, true, true); err != nil {
 		return false, err
 	}
 	if fall == 2 {
@@ -142,7 +142,7 @@ func deathFamily(kind byte) (oldTest, countdown bool, fall byte) {
 	return false, false, 0
 }
 
-func (s *State) replaceDestroyed(row int, accumulator bool) error {
+func (s *State) replaceDestroyed(row int, accumulator, fallContact bool) error {
 	e := &s.init.Entities[row]
 	if e.ReplacementModelID < 0 || e.ReplacementModelID >= len(s.assets.Models) {
 		return fmt.Errorf("destroyed row%d replacement model%d outside prepared directory", row, e.ReplacementModelID)
@@ -159,7 +159,11 @@ func (s *State) replaceDestroyed(row int, accumulator bool) error {
 		e.RawMotion = 4
 	}
 	s.syncDeath(e)
-	s.Events = append(s.Events, Event{Kind: "wreckmodel-ready", Actor: s.init.PlayerRow, Target: row, Source: "157f:replacement38", Pose: e.Pose})
+	event := Event{Kind: "wreckmodel-ready", Actor: s.init.PlayerRow, Target: row, Source: "157f:replacement38", Pose: e.Pose}
+	if fallContact {
+		event.SoundSubject = row + 1
+	}
+	s.Events = append(s.Events, event)
 	return nil
 }
 

@@ -202,13 +202,16 @@ func (c *FrontEnd) exitFilmLibrary() error {
 	return c.RefreshOffice()
 }
 func (c *FrontEnd) returnFilmLibrary() error {
-	if c.Library == nil {
-		return c.RefreshOffice()
-	}
 	// Drain source final commands before releasing the isolated runtime. These
 	// are transport messages only and cannot publish a career result.
 	if c.Viewer != nil && c.Viewer.Playback != nil {
 		child := c.Viewer.Playback.Engine
+		if child.crash != nil {
+			if child.crash.finished() {
+				child.finishCrashAudio()
+			}
+			child.crash = nil
+		}
 		c.endingSceneAudio = append(c.endingSceneAudio, child.endingSceneAudio...)
 		child.endingSceneAudio = nil
 		if child.Rendering != nil {
@@ -216,6 +219,9 @@ func (c *FrontEnd) returnFilmLibrary() error {
 		}
 	}
 	c.Viewer = nil
+	if c.Library == nil {
+		return c.RefreshOffice()
+	}
 	c.Screen = ScreenFilms
 	c.Message = ""
 	return c.refreshFilmList("")

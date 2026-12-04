@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+
 	"gunship2000-assets/game/configuration"
 	"gunship2000-assets/game/controllers"
 	"gunship2000-assets/game/managedassets"
@@ -31,6 +32,8 @@ type UI struct {
 	Location          *configuration.Location
 	LocationOverride  string
 	pendingLocation   string
+	amiga             amigaAvailability
+	soundPicker       *tview.List
 	writers           sync.WaitGroup
 	controllers       *controllerUI
 	ControllerBackend func() (controllers.Backend, error)
@@ -49,7 +52,7 @@ type UI struct {
 	settings          []Setting
 	presetButtons     *tview.Form
 	popup             bool
-	originalPicker    *tview.Flex
+	directoryPicker   *tview.Box
 	busy              bool
 	Rebuild           func(func(string)) error
 	Saved             bool
@@ -87,7 +90,25 @@ func New(d *configuration.Document) *UI {
 		return false
 	})
 	u.App.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
-		if u.originalPicker != nil && event != nil && u.originalPicker.InRect(event.Position()) {
+		if u.soundPicker != nil && event != nil && u.soundPicker.InRect(event.Position()) {
+			return event, action
+		}
+		if (u.menu == "settings" || u.menu == "sound") && !u.popup && event != nil && u.Table.InRect(event.Position()) {
+			switch action {
+			case tview.MouseLeftUp:
+				// tview synthesizes a click after delivery of the button release.
+				return event, action
+			case tview.MouseScrollUp, tview.MouseScrollDown:
+				return event, action
+			case tview.MouseLeftClick:
+				row, _ := u.Table.CellAt(event.Position())
+				if row >= 0 && row < len(u.settings) && (u.settings[row].ID == "amiga_squad_formation_ambience" || u.menu == "sound") {
+					u.Table.Select(row, 0)
+					u.activate(row)
+				}
+			}
+		}
+		if u.directoryPicker != nil && event != nil && u.directoryPicker.InRect(event.Position()) {
 			return event, action
 		}
 		if buttons := u.presetButtons; buttons != nil && event != nil {
@@ -212,6 +233,9 @@ func (u *UI) showHelp(id string) {
 	u.helpPanel.buttonPreviewAxis = ""
 	t := u.text(id)
 	s := t.Tooltip
+	if help := u.availabilityHelp(id); help != "" {
+		s += "\n" + help
+	}
 	if id == "original" {
 		s += "\nSuggested Custom folder: " + configuration.Relative(u.Doc.InstallDirectory(), configuration.DefaultOriginal)
 	}
@@ -326,12 +350,17 @@ func (u *UI) RevealDebug() {
 }
 
 func (u *UI) home() {
+	u.App.EnableMouse(false)
 	u.menu = ""
 	u.body(u.Menu)
 	u.App.SetFocus(u.Menu)
 	u.showHelp(u.currentID())
 }
 func (u *UI) open(id string) {
+	u.App.EnableMouse(id == "settings" || id == "sound")
+	if id == "settings" || id == "sound" {
+		u.refreshAmigaAvailability()
+	}
 	remember := u.focus[id]
 	u.menu = id
 	u.settings = Catalogue(id)
@@ -358,6 +387,9 @@ func (u *UI) displayValue(s Setting, config *configuration.Config) string {
 		}
 		selected, _ := managedassets.PreferredInstallation(*config, u.Doc.InstallDirectory(), nil)
 		return selected.String()
+	}
+	if s.ID == "amiga_installation" && config.AmigaInstallation == "" {
+		return configuration.DefaultAmigaInstallation + "/"
 	}
 	if s.Kind == "location" {
 		return u.pendingLocation
@@ -390,18 +422,27 @@ func (u *UI) row(i int) {
 	if s.Kind == "disabled" {
 		value = "Unavailable"
 	}
+	color := white
+	if u.amiga.unavailable(s.ID) != "" && (s.ID == "amiga_squad_formation_ambience" || (s.Get != nil && s.Get(&u.Doc.Config) == "amiga")) {
+		value += " (unavailable)"
+		color = tcell.ColorSilver
+	}
 	label := u.text(s.ID).Label
 	if s.Kind == "basic" || s.Kind == "controller_advanced" || s.Kind == "advanced" || s.Kind == "logging" || s.Kind == "device" {
 		label = strings.ToUpper(label)
 	}
 	u.Table.SetCell(i, 0, tview.NewTableCell(tview.Escape(label)).SetTextColor(yellow).SetBackgroundColor(red).SetAttributes(tcell.AttrBold))
 	if u.menuColumns() > 1 {
-		u.Table.SetCell(i, 1, tview.NewTableCell(tview.Escape(value)).SetTextColor(white).SetBackgroundColor(red).SetAttributes(tcell.AttrBold))
+		u.Table.SetCell(i, 1, tview.NewTableCell(tview.Escape(value)).SetTextColor(color).SetBackgroundColor(red).SetAttributes(tcell.AttrBold))
 	}
 }
 func (u *UI) change(row int, value string) {
 	s := u.settings[row]
 	c := u.Doc.Config
+	if (s.ID == "amiga_squad_formation_ambience" || value == "amiga") && u.amiga.unavailable(s.ID) != "" {
+		u.showHelp(s.ID)
+		return
+	}
 	if s.Set == nil {
 		return
 	}
@@ -443,6 +484,10 @@ func (u *UI) activate(row int) {
 		return
 	}
 	s := u.settings[row]
+	if u.menu == "sound" || s.ID == "amiga_squad_formation_ambience" {
+		u.refreshAmigaAvailability()
+		u.row(row)
+	}
 	if s.ID == "original" {
 		u.selectInstallation(row, managedassets.InstalledGames())
 		return
@@ -490,13 +535,14 @@ func (u *UI) overlay(p tview.Primitive, w, h int) {
 	u.App.SetFocus(p)
 }
 func (u *UI) closePopup() {
-	if u.originalPicker != nil {
-		u.App.EnableMouse(false)
-		u.originalPicker = nil
+	u.soundPicker = nil
+	if u.directoryPicker != nil {
+		u.App.EnableMouse(u.menu == "settings" || u.menu == "sound")
+		u.directoryPicker = nil
 	}
 
 	if u.presetButtons != nil {
-		u.App.EnableMouse(false)
+		u.App.EnableMouse(u.menu == "settings" || u.menu == "sound")
 		u.presetButtons = nil
 	}
 	if u.controllers != nil {
@@ -520,13 +566,34 @@ func (u *UI) choose(row int) {
 		if !ok {
 			t.Label = key
 		}
-		values = append(values, pickerValue{Key: key, Label: t.Label, Accept: func() { u.closePopup(); u.change(row, key) }})
+		disabled := key == "amiga" && u.amiga.unavailable(s.ID) != ""
+		values = append(values, pickerValue{Key: key, Label: t.Label, Disabled: disabled, Accept: func() {
+			if key == "amiga" {
+				u.refreshAmigaAvailability()
+				if u.amiga.unavailable(s.ID) != "" {
+					u.showHelp(s.ID)
+					return
+				}
+			}
+			u.closePopup()
+			if s.ID == "sound_preset" {
+				u.confirmPreset(s.ID, map[string]string{"music_edition": key, "effects_edition": key, "speech_edition": key, "rotor_edition": key}, true)
+				return
+			}
+			u.change(row, key)
+		}})
 	}
 	list := valuePicker(u.text(s.ID).Label, values, s.Get(&u.Doc.Config))
 
+	if u.menu == "sound" {
+		u.soundPicker = list
+	}
 	list.SetChangedFunc(func(i int, _, _ string, _ rune) {
 		if i >= 0 && i < len(s.Choices) {
 			q := u.text(s.ID).Choices[s.Choices[i]]
+			if s.Choices[i] == "amiga" && u.amiga.unavailable(s.ID) != "" {
+				q.Tooltip = u.availabilityHelp(s.ID)
+			}
 			u.Help.SetText(tview.Escape(u.text(s.ID).Tooltip + "\n" + q.Tooltip))
 		}
 	})
@@ -546,7 +613,14 @@ func (u *UI) input(row int) {
 	f.SetBackgroundColor(amber)
 	f.SetLabelColor(yellow).SetFieldTextColor(white).SetFieldBackgroundColor(blue).SetButtonTextColor(yellow).SetButtonBackgroundColor(blue)
 	f.SetBorder(true).SetTitle(tview.Escape(u.text(s.ID).Label))
-	f.AddInputField("Value", u.displayValue(s, &u.Doc.Config), 32, nil, nil)
+	if s.ID == "amiga_installation" {
+		f.AddInputField("Folder", s.Get(&u.Doc.Config), 42, nil, nil)
+		f.GetFormItem(0).(*tview.InputField).SetPlaceholder(configuration.DefaultAmigaInstallation + "/")
+		u.directoryPicker = f.Box
+		u.App.EnableMouse(true)
+	} else {
+		f.AddInputField("Value", u.displayValue(s, &u.Doc.Config), 32, nil, nil)
+	}
 	f.AddButton("Apply", func() {
 		v := f.GetFormItem(0).(*tview.InputField).GetText()
 		u.closePopup()

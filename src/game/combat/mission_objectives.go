@@ -148,6 +148,7 @@ func (s *State) convertCargoObject(row int) {
 }
 func (s *State) dropCargo(actor int) {
 	ship := &s.init.Stores.Ships[actor]
+	hadCargo := ship.Flags&0xf8 == 8 // An explicitly loaded cargo pod. Other upper flags include squad and recovered personnel.
 	mass := int16(0)
 	if ship.Flags&8 != 0 {
 		mass = 4000
@@ -161,6 +162,9 @@ func (s *State) dropCargo(actor int) {
 		s.init.CargoComponentRemoved[actor] = true
 	}
 	ship.Flags &= 7
+	if hadCargo {
+		s.emit("cargo-dropped", -1, actor, 0, 0, "dropCargo")
+	}
 }
 
 // DropPlayerCargo is only GPS C's selected-player transaction. It does not

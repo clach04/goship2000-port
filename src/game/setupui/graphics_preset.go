@@ -10,6 +10,10 @@ func (u *UI) confirmGraphicsPreset(id string) {
 	if id == "modern_defaults" {
 		target = map[string]string{"render_scale": "2", "presentation": "smooth", "floating": "on"}
 	}
+	u.confirmPreset(id, target, false)
+}
+
+func (u *UI) confirmPreset(id string, target map[string]string, sound bool) {
 	proposed := u.Doc.Config
 	rows := [][3]string{{"Setting", "Current value", "Proposed value"}}
 	for _, setting := range u.settings {
@@ -42,7 +46,19 @@ func (u *UI) confirmGraphicsPreset(id string) {
 	buttons := tview.NewForm().SetButtonsAlign(tview.AlignCenter).SetButtonTextColor(yellow).SetButtonBackgroundColor(blue)
 	buttons.SetBackgroundColor(amber)
 	buttons.AddButton("Apply", func() {
-		u.Doc.Config.Runtime = proposed.Runtime
+		if sound {
+			if target["music_edition"] == "amiga" {
+				u.refreshAmigaAvailability()
+				if u.amiga.unavailable(id) != "" {
+					u.closePopup()
+					u.showHelp(id)
+					return
+				}
+			}
+			u.Doc.Config.Audio.AudioEditions = proposed.Audio.AudioEditions
+		} else {
+			u.Doc.Config.Runtime = proposed.Runtime
+		}
 		for i := range u.settings {
 			u.row(i)
 		}
@@ -51,9 +67,9 @@ func (u *UI) confirmGraphicsPreset(id string) {
 	buttonArrows(buttons)
 	u.presetButtons = buttons
 	u.App.EnableMouse(true)
-	panel := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(table, 4, 0, false).AddItem(buttons, 3, 0, true)
+	panel := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(table, len(rows), 0, false).AddItem(buttons, 3, 0, true)
 	panel.SetBackgroundColor(amber).SetBorder(true).SetTitle(u.text(id).Label)
-	u.overlay(panel, 78, 9)
+	u.overlay(panel, 78, len(rows)+5)
 }
 
 // Match tview.Modal's directional navigation on plain Form buttons.

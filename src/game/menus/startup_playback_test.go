@@ -62,10 +62,10 @@ func TestStartupSkipEdgesMouseAndQuitOverlay(t *testing.T) {
 	if err := c.AdvanceStartup(0); err != nil {
 		t.Fatal(err)
 	}
-	// A mouse Selector1 does not mean Space's stage-skip action.
-	act(t, c, Actions{Selector1: true, X: 184, Y: 70, Inside: true})
+	// Moving over an Office hotspot is inert during startup.
+	act(t, c, Actions{X: 184, Y: 70, Inside: true})
 	if c.Startup.Stage != 0 {
-		t.Fatal("mouse skipped startup")
+		t.Fatal("pointer movement skipped startup")
 	}
 	before := c.Frame(false)
 	state := c.Store.State()
@@ -184,5 +184,34 @@ func TestStartupCaptureOwnership(t *testing.T) {
 	next, err := c.RenderRGBA(false)
 	if err != nil || capture.RGBAAt(0, 0).R != 255 || next.RGBAAt(0, 0).R != 0 {
 		t.Fatal("RGBA capture did not retain its original colour", err)
+	}
+}
+
+func TestStartupSelectorPressAcrossHandoffs(t *testing.T) {
+	for _, source := range []string{"mouse", "controller"} {
+		t.Run(source, func(t *testing.T) {
+			c := sourceFrontEnd(t, true)
+			if err := c.BeginStartup(testStartupAssets()); err != nil {
+				t.Fatal(err)
+			}
+			var latch windowInput
+			down := Buttons{Inside: true, X: 184, Y: 70}
+			if source == "mouse" {
+				down.LeftMouse = true
+			} else {
+				applyControllerCommand(&down, "pointer", "selector1", true, nil)
+			}
+			act(t, c, latch.Read(down))
+			act(t, c, latch.Read(down))
+			if c.Screen != ScreenStartup || c.Startup.Stage != 1 {
+				t.Fatal("fresh selector must advance exactly one stage")
+			}
+			act(t, c, latch.Read(Buttons{}))
+			act(t, c, latch.Read(down))
+			act(t, c, latch.Read(down))
+			if c.Screen != ScreenOffice {
+				t.Fatal("intro skip leaked into Office")
+			}
+		})
 	}
 }

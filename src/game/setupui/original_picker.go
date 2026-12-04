@@ -161,7 +161,7 @@ func (u *UI) selectInstallation(row int, detected []managedassets.Installation) 
 	// surface; paint the complete rectangle before drawing its children.
 	panel.Box = tview.NewBox()
 	panel.SetBorder(true).SetTitle("Original Installation").SetBackgroundColor(amber)
-	u.originalPicker = panel
+	u.directoryPicker = panel.Box
 	u.App.EnableMouse(true)
 	u.overlay(panel, 76, min(19, max(12, len(choices)+10)))
 }

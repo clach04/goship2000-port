@@ -38,7 +38,7 @@ func (u *UI) runRebuild() {
 	u.busy = true
 	updates := make(chan assets.PreparationProgress, 1)
 	done := make(chan error, 1)
-	discovered := ""
+	discovered, optionalWarning := "", ""
 	u.writers.Add(1)
 	go func() {
 		defer u.writers.Done()
@@ -68,7 +68,8 @@ func (u *UI) runRebuild() {
 		if session != nil {
 			defer session.Close()
 		}
-		_, err := managedassets.Ensure(paths, true, io.MultiWriter(&logs), services)
+		var err error
+		_, optionalWarning, err = managedassets.EnsureWithOptionalAudio(paths, data, true, io.MultiWriter(&logs), services)
 		if err != nil {
 			err = diagnostics.StartupFailure(stage, fmt.Errorf("%s (original %s, destination %s): %w", stage, paths.Original, paths.Assets, err))
 		}
@@ -89,17 +90,25 @@ func (u *UI) runRebuild() {
 				})
 			case err := <-done:
 				u.App.QueueUpdateDraw(func() {
+					u.amiga = amigaAvailability{}
+					u.refreshAmigaAvailability()
 					u.busy = false
 					u.closePopup()
 					if err != nil {
 						u.message("Rebuild failed:\n" + err.Error())
 					} else {
 						message := "Rebuild complete. The prepared assets are ready to use."
+						if optionalWarning != "" {
+							message = "PC assets are ready. Optional Amiga preparation failed."
+						}
 						if discovered != "" {
 							message += "\nSource used: " + discovered
 						}
 						if configured, ok := managedassets.PreferredInstallation(c, dir, nil); ok && configured.Path != discovered && discovered != "" {
 							message += "\nPreferred source: " + configured.String() + ". See diagnostics for the preparation result."
+						}
+						if optionalWarning != "" {
+							message += "\n" + optionalWarning
 						}
 						u.message(message)
 					}

@@ -50,6 +50,9 @@ func (s *State) Step(in Input) error {
 		// Common8836 signed32 inclusive world window. Preserve any inactive
 		// tail byte the particular termination arm left, rather than clearing it.
 		if int32(p.Pose.H0) < 0x4000 || int32(p.Pose.H0) > 0x7c000 || int32(p.Pose.H1) < 0x4000 || int32(p.Pose.H1) > 0x7c000 {
+			if p.Lifetime != 0 && in.AudioEnabled {
+				s.emit("world-exit", slot, int(p.Shooter), -1, 0, "86e6:8836")
+			}
 			p.Lifetime = 0
 		}
 	}
@@ -88,7 +91,7 @@ func (s *State) impact(slot, target int, count int16, in Input, command uint16, 
 		s.emit("unsupported", slot, int(p.Shooter), target, 0, "family2 row0/player contact outside stationary-target scope")
 		return nil
 	}
-	s.sound(in, slot, command, source)
+	s.soundAt(in, slot, command, source, target)
 	p.Pose.H0, p.Pose.H1, p.Pose.Height = e.Pose.H0, e.Pose.H1, e.Pose.Height
 	p.Lifetime = 0
 	s.Events = append(s.Events, Event{Kind: "impact", Slot: slot, Actor: int(p.Shooter), Target: target, Value: count, Source: source, Pose: p.Pose})

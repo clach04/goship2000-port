@@ -2,6 +2,7 @@ package sounds
 
 import (
 	"fmt"
+	"gunship2000-assets/game/amigaaudio"
 	assetdata "gunship2000-assets/game/assets"
 	"gunship2000-assets/game/configuration"
 	"gunship2000-assets/game/diagnostics"
@@ -23,10 +24,12 @@ const (
 // These are global playback preferences, unrelated to pilot flight settings or
 // the cockpit knobs. The independent effects-enabled switch lives in AppConfig.
 type AudioPreferences struct {
-	MusicMode     MusicMode `json:"music_mode"`
-	MusicVolume   float64   `json:"music_volume"`
-	EffectsVolume float64   `json:"effects_volume"`
-	SpeechMuted   bool      `json:"speech_muted,omitempty"`
+	FormationAmbience bool                        `json:"amiga_squad_formation_ambience,omitempty"`
+	Editions          configuration.AudioEditions `json:"editions,omitempty"`
+	MusicMode         MusicMode                   `json:"music_mode"`
+	MusicVolume       float64                     `json:"music_volume"`
+	EffectsVolume     float64                     `json:"effects_volume"`
+	SpeechMuted       bool                        `json:"speech_muted,omitempty"`
 }
 
 func DefaultAudioPreferences() AudioPreferences {
@@ -46,26 +49,32 @@ func (p AudioPreferences) Validate() error {
 }
 
 type AudioStatus struct {
-	MusicVolume                 float64      `json:"music_volume"`
-	EffectsVolume               float64      `json:"effects_volume"`
-	SpeechEnabled               bool         `json:"speech_enabled"`
-	MusicOwner                  string       `json:"music_owner"`
-	MusicFrames                 uint64       `json:"music_frames"`
-	EffectFrames                uint64       `json:"effect_frames"`
-	EffectCommands              uint64       `json:"effect_commands"`
-	LastCue                     uint16       `json:"last_gs4_cue"`
-	EffectsEnabled              bool         `json:"sound_effects_enabled"`
-	MusicEnabled                bool         `json:"music_enabled"`
-	DeviceClock                 bool         `json:"device_clock"`
-	InitializationCommands      uint64       `json:"initialization_commands"`
-	EarlyInitializationCommands uint64       `json:"early_initialization_commands"`
-	Rotor                       *RotorStatus `json:"rotor,omitempty"`
-	RotorFailure                string       `json:"rotor_failure,omitempty"`
-	CombatCommands              uint64       `json:"gs2_combat_commands"`
-	LastCombatEvent             uint16       `json:"last_gs2_combat_event"`
-	DigitalEvent                uint16       `json:"active_gs2_digital_event"`
-	DigitalFrames               uint64       `json:"gs2_digital_output_frames"`
-	DebriefCommands             uint64       `json:"gs4_debrief_music_commands"`
+	AmigaEffects                *EffectStatus     `json:"amiga_effects,omitempty"`
+	SpeechStarts                uint64            `json:"radio_starts,omitempty"`
+	SpeechPending               int               `json:"radio_pending,omitempty"`
+	MusicVolume                 float64           `json:"music_volume"`
+	EffectsVolume               float64           `json:"effects_volume"`
+	SpeechEnabled               bool              `json:"speech_enabled"`
+	AmigaSong                   string            `json:"amiga_song,omitempty"`
+	AmigaStarvedFrames          uint64            `json:"amiga_starved_frames,omitempty"`
+	MusicOwner                  string            `json:"music_owner"`
+	MusicFrames                 uint64            `json:"music_frames"`
+	EffectFrames                uint64            `json:"effect_frames"`
+	EffectCommands              uint64            `json:"effect_commands"`
+	LastCue                     uint16            `json:"last_gs4_cue"`
+	EffectsEnabled              bool              `json:"sound_effects_enabled"`
+	MusicEnabled                bool              `json:"music_enabled"`
+	DeviceClock                 bool              `json:"device_clock"`
+	InitializationCommands      uint64            `json:"initialization_commands"`
+	EarlyInitializationCommands uint64            `json:"early_initialization_commands"`
+	AmigaRotor                  *AmigaRotorStatus `json:"amiga_rotor,omitempty"`
+	Rotor                       *RotorStatus      `json:"rotor,omitempty"`
+	RotorFailure                string            `json:"rotor_failure,omitempty"`
+	CombatCommands              uint64            `json:"gs2_combat_commands"`
+	LastCombatEvent             uint16            `json:"last_gs2_combat_event"`
+	DigitalEvent                uint16            `json:"active_gs2_digital_event"`
+	DigitalFrames               uint64            `json:"gs2_digital_output_frames"`
+	DebriefCommands             uint64            `json:"gs4_debrief_music_commands"`
 }
 
 // The device mixer consumes bounded PCM, not the synthesis process. Keeping
@@ -83,6 +92,12 @@ type rotorPlayback interface {
 // Its callback never synthesizes or performs helper I/O; render FPS never
 // advances musical time or the source driver's state.
 type AudioPlayer struct {
+	fx                                        *amigaEffects
+	amigaRotor                                *amigaRotor
+	rotorDrive                                rotorDrive
+	projectileSound                           bool
+	speech                                    *amigaSpeech
+	amiga                                     *amigaMusic
 	music                                     *musicReader
 	mu                                        sync.Mutex
 	assets                                    *assetdata.AudioAssets
@@ -135,7 +150,44 @@ func NewAudioPlayer(assets *assetdata.AudioAssets, prefs AudioPreferences) (*Aud
 			break
 		}
 	}
-	return &AudioPlayer{music: reader, assets: assets, prefs: prefs, effectsEnabled: true, musicEnabled: true, now: time.Now, openRotor: func(data []byte, pitch uint16) (rotorPlayback, error) { return openRotorStream(data, pitch) }}, nil
+	var amiga *amigaMusic
+	requested := availableEditions(prefs.Editions, true, true, true, true)
+	if requested.Music == configuration.EditionAmiga {
+		var err error
+		amiga, err = openAmigaMusic(assets.AmigaMusicPath)
+		if err != nil {
+			diagnostics.Warn("audio", "Amiga music unavailable; using PC music", "error", err)
+		}
+	}
+	var speech *amigaSpeech
+	var rotor *amigaRotor
+	var fx *amigaEffects
+	if requested.Speech == configuration.EditionAmiga || requested.Rotor == configuration.EditionAmiga || requested.Effects == configuration.EditionAmiga || prefs.FormationAmbience {
+		bank, err := amigaaudio.Read(assets.AmigaAudioPath)
+		if err != nil {
+			diagnostics.Warn("audio", "Amiga source audio unavailable; using available PC audio", "error", err)
+		} else {
+			if requested.Effects == configuration.EditionAmiga || prefs.FormationAmbience {
+				fx, err = newAmigaEffects(bank, requested.Effects == configuration.EditionAmiga)
+				if err != nil {
+					diagnostics.Warn("audio", "Amiga effects unavailable; using PC effects", "error", err)
+				}
+			}
+			if requested.Speech == configuration.EditionAmiga {
+				speech, err = newAmigaSpeech(bank)
+				if err != nil {
+					diagnostics.Warn("audio", "Amiga speech unavailable; using PC speech", "error", err)
+				}
+			}
+			if requested.Rotor == configuration.EditionAmiga {
+				rotor, err = newAmigaRotor(bank)
+				if err != nil {
+					diagnostics.Warn("audio", "Amiga rotor unavailable; using PC rotor", "error", err)
+				}
+			}
+		}
+	}
+	return &AudioPlayer{fx: fx, amigaRotor: rotor, speech: speech, amiga: amiga, music: reader, assets: assets, prefs: prefs, effectsEnabled: true, musicEnabled: true, now: time.Now, openRotor: func(data []byte, pitch uint16) (rotorPlayback, error) { return openRotorStream(data, pitch) }}, nil
 }
 
 // SetEffectsPaused preserves the PCM cursor across the GPS40/41 boundary.
@@ -144,6 +196,9 @@ func NewAudioPlayer(assets *assetdata.AudioAssets, prefs AudioPreferences) (*Aud
 func (p *AudioPlayer) SetEffectsPaused(paused bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if paused && !p.effectsPaused && p.speech != nil {
+		p.speech.radio.count = 0 // Freeze the active utterance; discard stale pending calls.
+	}
 	p.effectsPaused = paused
 	if p.rotor != nil {
 		p.rotor.SetPaused(paused)
@@ -153,8 +208,12 @@ func (p *AudioPlayer) SetEffectsPaused(paused bool) {
 func (p *AudioPlayer) SetSoundEffectsEnabled(enabled bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if !enabled && p.speech != nil {
+		p.speech.radio.reset()
+	}
 	p.effectsEnabled = enabled
 	if !enabled {
+		p.fx.reset()
 		p.wingmanClip = nil
 		p.effect = nil
 		p.effectFrames = 0
@@ -180,6 +239,9 @@ func (p *AudioPlayer) SetDeviceClock(enabled bool) {
 	p.mu.Lock()
 	p.deviceClock = enabled
 	p.deviceKnownUnavailable = !enabled
+	if !enabled {
+		p.fx.reset()
+	}
 	p.mu.Unlock()
 	if !enabled {
 		// No callback means no source sample clock. Do not run an unconsumed
@@ -207,6 +269,12 @@ func (p *AudioPlayer) startMusic(owner string) {
 	if owner == p.musicOwner {
 		return
 	}
+	if p.musicOwner == "title" {
+		p.stopIntroEffectsLocked()
+	}
+	if p.amiga != nil {
+		p.amiga.stop()
+	}
 	p.musicOwner = owner
 	p.musicFrames = 0
 	p.musicStarted = p.now()
@@ -224,6 +292,9 @@ func (p *AudioPlayer) startMusic(owner string) {
 		if p.prefs.MusicMode == MusicAll {
 			p.intro = p.assets.Clips["office_intro"]
 			p.loop = p.assets.Clips["office_loop"]
+			if route := ownerMusicRoute(owner); p.amiga != nil && route.outcome == mappedResource {
+				p.amiga.start(route.song, true, false)
+			}
 		}
 	}
 }
@@ -250,11 +321,25 @@ func (p *AudioPlayer) PlayCue(event uint16) {
 			}
 			p.musicFrames = 0
 			p.musicStarted = p.now()
+			if p.amiga != nil {
+				route := gs4MusicRoute(event)
+				if route.outcome == mappedResource {
+					p.amiga.start(route.song, p.intro != nil && p.intro.LoopEndFrame > p.intro.LoopStartFrame, p.loop != nil)
+				}
+			}
 			return
 		}
 	}
 	if !p.effectsEnabled {
 		return
+	}
+	if program, ok := menuEffectProgram(event); ok && p.playFrontEffectLocked(program) {
+		p.effectCommands++
+		p.lastCue = event
+		return
+	}
+	if event == FilmLibraryEntry {
+		event = 0x23
 	}
 	original := event
 	if event == 0x13 {
@@ -295,6 +380,10 @@ func (p *AudioPlayer) startFlightDriver(pitch uint16, initialize bool) {
 		p.mu.Unlock()
 		return
 	}
+	p.resetFlightRotor()
+	if p.amigaRotor != nil {
+		pitch = 0 // Keep the shared GS2 effects driver, without constructing its PC rotor.
+	}
 	// Continuous state exists even when output is muted. The original command
 	// is consumed once, so re-enabling effects exposes the current phase rather
 	// than replaying an initialization WAV. Small legacy test fixtures may carry
@@ -302,7 +391,7 @@ func (p *AudioPlayer) startFlightDriver(pitch uint16, initialize bool) {
 	if len(p.assets.ASoundGS2Data) != 0 {
 		if p.deviceKnownUnavailable {
 			p.effect, p.effectFrames, p.effectLoop = nil, 0, false
-			if initialize && p.effectsEnabled {
+			if initialize && p.effectsEnabled && p.amigaRotor == nil {
 				p.effect = p.assets.Clips[InitializationStartClip]
 			}
 			if initialize {
@@ -354,7 +443,7 @@ func (p *AudioPlayer) startFlightDriver(pitch uint16, initialize bool) {
 		message := p.rotorFailure
 		p.rotorFailureLogged = message
 		p.rotorFallback = true
-		if initialize && p.effectsEnabled {
+		if initialize && p.effectsEnabled && p.amigaRotor == nil {
 			p.effect = p.assets.Clips[InitializationStartClip]
 		}
 		p.mu.Unlock()
@@ -362,7 +451,7 @@ func (p *AudioPlayer) startFlightDriver(pitch uint16, initialize bool) {
 		return
 	}
 	defer p.mu.Unlock()
-	if !initialize || !p.effectsEnabled {
+	if !initialize || !p.effectsEnabled || p.amigaRotor != nil {
 		return
 	}
 	clip := p.assets.Clips[InitializationStartClip]
@@ -431,6 +520,7 @@ func (p *AudioPlayer) Sync(owner string, events []uint16, exiting bool) {
 // global volume/mute preferences. A silent visual-preview boundary uses this.
 func (p *AudioPlayer) StopEffects() {
 	p.mu.Lock()
+	p.fx.reset()
 	p.wingmanClip = nil
 	defer p.mu.Unlock()
 	p.combatFallback = false
@@ -442,9 +532,14 @@ func (p *AudioPlayer) StopEffects() {
 
 func (p *AudioPlayer) Stop() {
 	p.mu.Lock()
+	amiga := p.amiga
+	p.amiga = nil
 	reader := p.music
 	p.music = nil
 	p.closed = true
+	p.fx = nil
+	p.speech = nil
+	p.amigaRotor = nil
 	p.intro = nil
 	p.loop = nil
 	p.effect = nil
@@ -454,6 +549,9 @@ func (p *AudioPlayer) Stop() {
 	rotor := p.rotor
 	p.rotor = nil
 	p.mu.Unlock()
+	if amiga != nil {
+		amiga.close()
+	}
 	if reader != nil {
 		close(reader.quit)
 		<-reader.done
@@ -466,13 +564,25 @@ func (p *AudioPlayer) Stop() {
 func (p *AudioPlayer) UpdateRotor(argument uint16) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.combatFallback && p.lastCombatEvent == 0x17 {
+	if p.combatFallback && (p.lastCombatEvent == 0x17 || p.amigaRotor != nil && p.effect != nil && p.effect == p.assets.Clips["gs2_17"]) {
 		// The source0bh restoration replaces F9's sustained row6. A missing
 		// live helper must not leave its canonical fallback looping forever.
 		p.effect, p.effectFrames, p.effectLoop = nil, 0, false
 		p.combatFallback = false
 	}
 	if p.closed || p.rotor == nil {
+		return
+	}
+	if p.amigaRotor != nil {
+		if p.projectileSound {
+			if worker, ok := p.rotor.(interface{ releaseProjectile() error }); ok {
+				if err := worker.releaseProjectile(); err != nil {
+					p.rotorFailure = err.Error()
+					return
+				}
+			}
+			p.projectileSound = false
+		}
 		return
 	}
 	if err := p.rotor.Command(argument); err != nil {
@@ -482,6 +592,8 @@ func (p *AudioPlayer) UpdateRotor(argument uint16) {
 
 func (p *AudioPlayer) StopRotor() {
 	p.mu.Lock()
+	p.fx.clear(flightEffect)
+	p.resetFlightRotor()
 	p.wingmanClip = nil
 	p.clearGS2Digital()
 	if p.combatFallback {
@@ -500,6 +612,24 @@ func (p *AudioPlayer) Status() AudioStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	status := AudioStatus{MusicVolume: p.prefs.MusicVolume, EffectsVolume: p.prefs.EffectsVolume, SpeechEnabled: !p.prefs.SpeechMuted, MusicOwner: p.musicOwner, MusicFrames: p.musicFrames, EffectFrames: p.effectFrames, EffectCommands: p.effectCommands, LastCue: p.lastCue, EffectsEnabled: p.effectsEnabled, MusicEnabled: p.musicEnabled, DeviceClock: p.deviceClock, InitializationCommands: p.initializationCommands, EarlyInitializationCommands: p.earlyInitializationCommands, RotorFailure: p.rotorFailure}
+	if p.fx != nil {
+		fx := p.fx.status
+		status.AmigaEffects = &fx
+	}
+	if p.amiga != nil {
+		status.AmigaStarvedFrames = p.amiga.starved
+		if p.amiga.playing() && !p.amiga.finished {
+			status.AmigaSong = amigaSongNames[p.amiga.song]
+		}
+	}
+	if p.speech != nil {
+		status.SpeechStarts = p.speech.radio.starts
+		status.SpeechPending = p.speech.radio.count
+	}
+	if p.amigaRotor != nil {
+		r := p.amigaRotor.status()
+		status.AmigaRotor = &r
+	}
 	status.CombatCommands, status.LastCombatEvent = p.combatCommands, p.lastCombatEvent
 	status.DebriefCommands = p.debriefCommands
 	status.DigitalFrames = p.digitalFrames
@@ -514,6 +644,15 @@ func (p *AudioPlayer) Status() AudioStatus {
 }
 
 func (p *AudioPlayer) Render(data []float32, frames int) {
+	p.render(data, frames, 1)
+}
+
+// RenderStereo supplies interleaved frames at the original PC mix rate.
+func (p *AudioPlayer) RenderStereo(data []float32, frames int) {
+	p.render(data, frames, 2)
+}
+
+func (p *AudioPlayer) render(data []float32, frames, channels int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for i := range data {
@@ -523,9 +662,7 @@ func (p *AudioPlayer) Render(data []float32, frames int) {
 		return
 	}
 	p.lastRender = p.now()
-	if frames > len(data) {
-		frames = len(data)
-	}
+	frames = min(frames, len(data)/channels)
 	if p.rotor != nil && !p.effectsPaused {
 		status := p.rotor.Status()
 		if status.Failure != "" && !p.rotorFallback {
@@ -541,7 +678,9 @@ func (p *AudioPlayer) Render(data []float32, frames int) {
 				block := p.rotorScratch[:n]
 				p.rotor.Read(block)
 				if p.effectsEnabled {
-					copy(data[start:start+n], block)
+					for j, sample := range block {
+						data[(start+j)*channels] = sample
+					}
 				}
 			}
 		}
@@ -561,7 +700,11 @@ func (p *AudioPlayer) Render(data []float32, frames int) {
 		if p.intro != nil && p.musicOwner == "debrief" && p.intro.LoopEndFrame > p.intro.LoopStartFrame && position >= p.intro.LoopEndFrame {
 			position = p.intro.LoopStartFrame + (position-p.intro.LoopStartFrame)%(p.intro.LoopEndFrame-p.intro.LoopStartFrame)
 		}
-		if p.intro != nil && position < introFrames {
+		var left, right float64
+		playingAmiga := p.amiga != nil && p.amiga.playing()
+		if playingAmiga {
+			left, right = p.amiga.next()
+		} else if p.intro != nil && position < introFrames {
 			music = float64(p.music.sample(p.intro, position))
 		} else if p.loop != nil && p.loop.Frames() > 0 {
 			if p.intro != nil {
@@ -587,8 +730,36 @@ func (p *AudioPlayer) Render(data []float32, frames int) {
 			}
 		}
 		digital := p.gs2DigitalSample()
-		value := (music*p.prefs.MusicVolume+(effect+digital)*p.prefs.EffectsVolume)/32768 + float64(data[i])*p.prefs.EffectsVolume
-		data[i] = float32(math.Max(-1, math.Min(1, value)))
+		value := (music*p.prefs.MusicVolume+(effect+digital)*p.prefs.EffectsVolume)/32768 + float64(data[i*channels])*p.prefs.EffectsVolume
+		hasEffects := p.fx != nil && !p.effectsPaused && (p.fx.mask != 0 || p.fx.pending != 0 || p.fx.landing.next != 0)
+		if hasEffects || playingAmiga || p.amigaRotor != nil && p.rotorDrive.initialized {
+			scale := p.prefs.MusicVolume / 32768
+			left, right = left*scale, right*scale
+			if hasEffects {
+				l, r := p.fx.sample()
+				gain := p.prefs.EffectsVolume / 32768
+				left += float64(l) * gain
+				right += float64(r) * gain
+			}
+			if p.amigaRotor != nil && p.rotorDrive.initialized && !p.effectsPaused {
+				l, r := p.amigaRotor.sampleStereo(p.speech != nil && p.speech.radio.mappedFrame)
+				if p.effectsEnabled {
+					scale = p.prefs.EffectsVolume / 32768
+					left, right = left+l*scale, right+r*scale
+				}
+			}
+			data[i*channels] = float32(math.Max(-1, math.Min(1, value+left)))
+			if channels == 2 {
+				data[i*channels+1] = float32(math.Max(-1, math.Min(1, value+right)))
+			}
+			p.musicFrames++
+			continue
+		}
+		out := float32(math.Max(-1, math.Min(1, value)))
+		data[i*channels] = out
+		if channels == 2 {
+			data[i*channels+1] = out
+		}
 		p.musicFrames++
 	}
 }

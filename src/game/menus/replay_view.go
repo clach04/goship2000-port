@@ -27,6 +27,8 @@ type ReplayViewer struct {
 	DemoSkip                            int16 // Source DEMO BP-local; distinct from live AF3 and VCR Fast.
 	MapDetails                          bool
 	Selected, Actor, PointerX, PointerY int
+	fastSpeechBatch                     bool // A drained skip-to-event batch can already show the Play button.
+	skipCrash                           bool // Explicit accelerated transport crossed the cosmetic ending.
 	nextEvent                           uint64
 	credit                              time.Duration
 	yaw                                 uint16
@@ -53,6 +55,24 @@ func NewReplayViewer(p *FilmPlayback) *ReplayViewer {
 	v.alpha = 1
 	return v
 }
+func (v *ReplayViewer) holdingCrash() bool {
+	b := v.Playback.Engine.crash
+	return b != nil && !b.finished()
+}
+
+// A transport jump can cross a reached contact before its first draw.
+func (v *ReplayViewer) skipContactPresentation() {
+	p := v.Playback.Preview()
+	if p == nil || p.Flight == nil || p.Flight.State == nil || p.Flight.State.Terminal == nil {
+		return
+	}
+	switch p.Flight.State.Terminal.Kind {
+	case "rough-contact", "hard-landing":
+		v.skipCrash = true
+		v.Playback.Engine.crash = nil
+	}
+}
+
 func (c *FrontEnd) replayHit(x, y int) int {
 	if c.Office == nil || c.Office.Assets.Replay == nil {
 		return -1
@@ -65,10 +85,13 @@ func (c *FrontEnd) handleReplay(a Actions) error {
 		return nil
 	}
 	if v.Practice {
+		if v.holdingCrash() && !a.Close && !a.Quit {
+			return nil
+		}
 		if err := v.Playback.HandlePractice(a); err != nil {
 			return err
 		}
-		if v.Playback.Done {
+		if v.Playback.Done && (!v.holdingCrash() || a.Close || a.Quit) {
 			return c.returnFilmLibrary()
 		}
 		return nil
@@ -83,6 +106,7 @@ func (c *FrontEnd) handleReplay(a Actions) error {
 		}
 		if a.CompressionIncrease && v.DemoSkip < 16 {
 			v.DemoSkip += 2
+			v.skipContactPresentation()
 			v.credit = 0
 		}
 	}
@@ -175,6 +199,11 @@ func (c *FrontEnd) activateReplayControl(n int) error {
 	}
 	p := v.Playback.Preview()
 	v.Selected = n
+	// A viewer transport jump can abandon a retained ending. Normal play,
+	// pause and the live practice controls never dismiss it.
+	if n == 3 || n == 4 {
+		v.skipContactPresentation()
+	}
 	switch n {
 	case 0:
 		pb, e := RewindFilmPlayback(c.Office.Assets, v.Playback, c.Runtime)
@@ -319,11 +348,17 @@ func (c *FrontEnd) AdvanceReplay(seconds float64) error {
 	if c.Screen != ScreenReplay || v == nil || v.Playback == nil {
 		return nil
 	}
+	if v.Playback.Done && v.Playback.Divergence == "" {
+		if v.holdingCrash() {
+			return nil
+		}
+		return c.returnFilmLibrary()
+	}
 	if v.Practice {
 		if e := v.Playback.AdvancePractice(seconds); e != nil {
 			return e
 		}
-		if v.Playback.Done {
+		if v.Playback.Done && !v.holdingCrash() {
 			return c.returnFilmLibrary()
 		}
 		return nil
@@ -348,6 +383,9 @@ func (c *FrontEnd) AdvanceReplay(seconds float64) error {
 		return nil
 	}
 	if p.Flight.State.Terminal != nil {
+		if rate > 1 {
+			v.skipContactPresentation()
+		}
 		rate = 1
 		v.Fast = false
 		v.Next = false
@@ -381,6 +419,9 @@ func (c *FrontEnd) AdvanceReplay(seconds float64) error {
 			v.previousInstances = append(v.previousInstances[:0], p.instances...)
 		}
 		before := v.Playback.EventCount
+		if rate > 1 {
+			v.fastSpeechBatch = true
+		}
 		if e := v.Playback.Step(); e != nil {
 			v.Stopped = true
 			c.Message = "Film differs from the supported simulation. Playback stopped."
@@ -403,6 +444,9 @@ func (c *FrontEnd) AdvanceReplay(seconds float64) error {
 			break
 		}
 		if p.Flight.State.Terminal != nil || p.Flight.terminalAwaitingAck {
+			if rate > 1 {
+				v.skipContactPresentation()
+			}
 			v.Fast = false
 			v.Next = false
 			v.DemoSkip = 0
@@ -428,12 +472,26 @@ func (c *FrontEnd) AdvanceReplay(seconds float64) error {
 	// Visual; this private bounded fraction only displays its adjacent states.
 	p.visualTime = int64(v.alpha * float64(time.Second))
 	p.Dirty = true
-	if v.Playback.Done && v.Playback.Divergence == "" {
+	if v.Playback.Done && v.Playback.Divergence == "" && !v.holdingCrash() {
 		return c.returnFilmLibrary()
 	}
 	return nil
 }
 func (c *FrontEnd) replayPalette() color.Palette {
+	if v := c.Viewer; v != nil && v.Playback != nil && !v.Practice {
+		if q := v.Playback.Engine.crash; q != nil {
+			i := q.stage()
+			for i > 0 && q.viewer[i].palette == nil {
+				i--
+			}
+			if pal := q.viewer[i].palette; pal != nil {
+				return pal
+			}
+		}
+	}
+	return c.unpacedReplayPalette()
+}
+func (c *FrontEnd) unpacedReplayPalette() color.Palette {
 	if c.Viewer != nil && c.Viewer.Playback != nil {
 		v := c.Viewer
 		if v.Practice {
@@ -470,7 +528,23 @@ func (c *FrontEnd) replayFrame(pointer bool) []byte {
 		v.frame = make([]byte, scene.TargetPixels())
 	}
 	if v.Demo || p.Flight.TerminalPresentation.Active {
-		recorded := v.Playback.Engine.Frame(false)
+		var recorded []byte
+		if q := v.Playback.Engine.crash; q != nil {
+			t := &p.Flight.TerminalPresentation
+			i := int(t.Frames) - 1
+			if !t.Completed && i >= 0 && i < len(q.viewer) && q.viewer[i].pixels == nil {
+				q.viewer[i].pixels = v.Playback.Engine.Frame(false)
+				q.viewer[i].palette = c.unpacedReplayPalette()
+			}
+			i = q.stage()
+			for i > 0 && q.viewer[i].pixels == nil {
+				i--
+			}
+			recorded = q.viewer[i].pixels
+		}
+		if recorded == nil {
+			recorded = v.Playback.Engine.Frame(false)
+		}
 		if len(recorded) == len(v.frame) {
 			copy(v.frame, recorded)
 		} else if p.GPS != nil && len(recorded) == 64000 {

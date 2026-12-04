@@ -4,6 +4,7 @@ import (
 	"fmt"
 	assetdata "gunship2000-assets/game/assets"
 	"gunship2000-assets/game/cockpit"
+	sound "gunship2000-assets/game/sounds"
 	"gunship2000-assets/internal/rasterlayout"
 	"image"
 	"image/color"
@@ -24,6 +25,28 @@ type StartupPlayback struct {
 	black        []byte
 	waitingAudio bool
 	AudioBusy    func(stage int) bool
+	titleActions [3]timedTitleAction
+	titleCount   int
+}
+
+type timedTitleAction struct {
+	action       sound.IntroAction
+	offsetFrames int
+}
+
+// GST.PAN contains two individual departures and one explosion sequence.
+func (p *StartupPlayback) markTitleFrame(elapsed float64) {
+	var action sound.IntroAction
+	switch p.Frame {
+	case 466, 468:
+		action = sound.IntroLaunch
+	case 474:
+		action = sound.IntroImpact
+	default:
+		return
+	}
+	p.titleActions[p.titleCount] = timedTitleAction{action, int(math.Round(elapsed * assetdata.AudioSampleRate))}
+	p.titleCount++
 }
 
 func NewStartupPlayback(assets *assetdata.StartupAssets) (*StartupPlayback, error) {
@@ -45,6 +68,7 @@ func (p *StartupPlayback) beginStage() {
 		p.window.Close()
 		p.window = nil
 	}
+	p.titleCount = 0
 	p.waitingAudio = false
 	p.Frame = -1
 	p.pending = 0
@@ -77,6 +101,7 @@ func (p *StartupPlayback) Advance(seconds float64) {
 	}
 	// Host debugger/window pauses do not accumulate an unbounded playback backlog.
 	budget := math.Min(seconds, .25)
+	span := budget
 	for operations := 0; operations < 8192 && !p.Done; operations++ {
 		if budget+1e-10 < p.remaining {
 			p.remaining -= budget
@@ -86,6 +111,9 @@ func (p *StartupPlayback) Advance(seconds float64) {
 		stage := p.Assets.Stages[p.Stage]
 		if p.before {
 			p.Frame = p.pending
+			if p.Stage == 1 {
+				p.markTitleFrame(span - budget)
+			}
 			p.before = false
 			p.remaining = stage.Frames[p.Frame].HoldSeconds
 		} else {
@@ -224,6 +252,40 @@ func (c *FrontEnd) RenderRGBA(pointer bool) (*image.RGBA, error) {
 // The desktop uploads its image immediately. Captures and fade snapshots use
 // RenderRGBA and own their pixels for as long as their callers need them.
 func (c *FrontEnd) renderRGBA(pointer bool, reuse *image.RGBA) (*image.RGBA, error) {
+	owner := c.crashOwner()
+	if owner != nil && owner.crash != nil {
+		q := owner.crash
+		if c.Screen == ScreenReplay && !c.Viewer.Practice {
+			// replayFrame paces the scene beneath the live transport and map UI.
+			dst, err := c.composeRGBA(pointer, reuse)
+			if err == nil && c.Viewer.Demo {
+				q.fadeWreck(dst)
+			} else if err == nil && !c.Viewer.Map {
+				l := owner.Rendering.Scene.Layout()
+				viewport := image.Rect(l.X[2], l.Y[3], l.X[226], l.Y[164])
+				q.fadeWreck(dst.SubImage(viewport).(*image.RGBA))
+			}
+			return dst, err
+		}
+		if p := owner.Rendering; p != nil && p.Flight != nil {
+			t := &p.Flight.TerminalPresentation
+			i := int(t.Frames) - 1
+			if !t.Completed && i >= 0 && i < len(q.frames) && q.frames[i] == nil {
+				actual, err := c.composeRGBA(pointer, reuse)
+				if err != nil {
+					return nil, err
+				}
+				q.capture(i, actual)
+			}
+		}
+		if frame := q.draw(reuse); frame != nil {
+			return frame, nil
+		}
+	}
+	return c.composeRGBA(pointer, reuse)
+}
+
+func (c *FrontEnd) composeRGBA(pointer bool, reuse *image.RGBA) (*image.RGBA, error) {
 	if c.Startup != nil && c.Startup.loadErr != nil {
 		return nil, c.Startup.loadErr
 	}

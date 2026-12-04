@@ -1,9 +1,24 @@
 package menus
 
-import "gunship2000-assets/game/flight"
+import (
+	"gunship2000-assets/game/flight"
+	"gunship2000-assets/game/sounds"
+)
+
+type landingAudioPhase byte
+
+const (
+	noLandingAudio landingAudioPhase = iota
+	landingStart
+	landingContinue
+)
 
 type sceneAudioCommand struct {
+	landing         landingAudioPhase // Source contact presentation, independent of the selected audio edition.
+	occurrence      sounds.FlightOccurrence
 	event, argument uint16
+	speech          string // Logical radio event, independent of the GS2 command namespace.
+	speechInhibited bool   // Original flight speech gate at the time of the occurrence.
 	firingAircraft  string // Remote friendly aircraft weapon constructors use a camera-owned voice.
 }
 

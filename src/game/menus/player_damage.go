@@ -163,7 +163,7 @@ func (c *FrontEnd) advancePlayerTerminal() error {
 	r.Compression.Reset()
 	commands, err := r.TerminalPresentation.advance(r.State, terminalPresentationInputs{
 		View: int(p.ViewControls.Mode), GraphicsMode: p.Renderer.Assets.GraphicsMode,
-		GraphicsOptions: p.Scene.GraphicsOptions, AudioEnabled: true, Random: p.nextGameplayRandom,
+		GraphicsOptions: p.Scene.GraphicsOptions, AudioEnabled: true, SpeechInhibited: !r.SpeechEnabled, Random: p.nextGameplayRandom,
 	})
 	if err != nil {
 		return err

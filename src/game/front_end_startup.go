@@ -10,6 +10,7 @@ import (
 	menuui "gunship2000-assets/game/menus"
 	"gunship2000-assets/game/replay"
 	gamestate "gunship2000-assets/game/state"
+	"gunship2000-assets/internal/instancealert"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -90,12 +91,13 @@ func startFrontEnd(paths ApplicationPaths, rebuild bool, missionSeed *int64, bra
 	fmt.Printf("User data: %s\n", paths.Directory)
 	fmt.Printf("Assets: %s\n", paths.Assets)
 	var assets *assetdata.OfficeAssets
+	var audioWarning string
 	err := menuui.PreparationWindow(paths.Saves, func(progress func(assetdata.PreparationProgress)) error {
 		var e error
 		stage := "Locate original installation"
 		services := managedassets.FrontEndServices(func(p assetdata.PreparationProgress) { stage = p.Stage; progress(p) })
 		services.SourceUsed = func(path string) { paths.Original = path }
-		assets, e = managedassets.Ensure(sharedPaths(paths), rebuild, os.Stdout, services)
+		assets, audioWarning, e = managedassets.EnsureWithOptionalAudio(sharedPaths(paths), paths.Directory, rebuild, os.Stdout, services)
 		if e != nil {
 			return fmt.Errorf("%s (original %s, destination %s): %w", stage, paths.Original, paths.Assets, e)
 		}
@@ -103,6 +105,9 @@ func startFrontEnd(paths ApplicationPaths, rebuild bool, missionSeed *int64, bra
 	})
 	if err != nil {
 		return showGameStartup(paths.Saves, err)
+	}
+	if audioWarning != "" {
+		instancealert.Warning("Amiga Sound Set", "A compatible Gunship 2000 sound set could not be prepared.\n\n"+audioWarning+"\n\nGunship 2000 AGA V3.32 or compatible sound assets are required. Check Amiga Installation in SETUP. The game will continue using available audio.")
 	}
 	store, err := gamestate.OpenManagedCareerAt(paths.Saves, paths.Original, paths.Directory, paths.install(), true)
 	if err != nil {

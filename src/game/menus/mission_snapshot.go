@@ -104,6 +104,7 @@ func copyFlight(r *FlightRuntime, m *state.InitializedMission, models snapshotMo
 	f.explosionVertices = slices.Clone(r.explosionVertices)
 	f.deathHistoryWorld = models.instances(r.deathHistoryWorld)
 	f.sceneAudio, f.rotorCommands = nil, nil
+	f.rotorHistory = flightRotorHistory{} // A restored branch supplies its current ownship pose.
 	// Retain admitted controls, but never capture queued physical edges,
 	// typematic deadlines or the host time origin belonging to another branch.
 	q := &f.commandInput

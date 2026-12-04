@@ -12,6 +12,8 @@ const q1StockTextJSON = `{"render_scale":{"label":"Internal rendering","tooltip"
 func refreshStockText(ui map[string]Text) {
 	var old map[string]Text
 	_ = json.Unmarshal([]byte(q1StockTextJSON), &old)
+	old["amiga_installation"] = Text{Tooltip: "Folder containing the Amiga AGA LHA archive or ADF disks. Defaults to original/ beside the application. Relative paths start at the application folder."}
+	old["speech"] = Text{Label: "Speech"}
 	old["original"] = Text{Label: "Original installation"}
 	old["floating"] = Text{Tooltip: "Unavailable: planned renderer milestone. Original integer rendering remains active."}
 	old["settings"] = Text{Label: "SETTINGS"}

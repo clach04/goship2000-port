@@ -69,6 +69,9 @@ func (c Config) Validate() error {
 			return field(k, "must be a nonempty path")
 		}
 	}
+	if c.AmigaInstallation != "" && (strings.TrimSpace(c.AmigaInstallation) == "" || strings.ContainsRune(c.AmigaInstallation, 0)) {
+		return field("amiga_installation", "must be empty or a directory path")
+	}
 	if c.WindowWidth < 320 || c.WindowWidth > 7680 {
 		return field("window_width", "must be 320..7680")
 	}

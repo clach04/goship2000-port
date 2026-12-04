@@ -204,3 +204,51 @@ func TestWreckVisualSwapDoesNotRegisterReplacementHeightRegions(t *testing.T) {
 		t.Fatal("DD3E wreck initialization did not disable its query prefix")
 	}
 }
+
+func TestGroundWreckSoundOccurrence(t *testing.T) {
+	for _, kind := range []byte{0, 1, 0x20, 0x26, 3} {
+		s, in := deathFixture(t, kind)
+		for tick := 0; tick < 10; tick++ {
+			if _, err := s.AdvanceDeaths(in); err != nil {
+				t.Fatal(err)
+			}
+		}
+		wrecks := events(s, "wreckmodel-ready")
+		if len(wrecks) != 1 {
+			t.Fatalf("kind %02x: %v", kind, wrecks)
+		}
+		want := 2
+		if kind == 3 {
+			want = 0
+		} // Ground vehicle countdown, no airborne contact.
+		if wrecks[0].SoundSubject != want || wrecks[0].Pose.H0 != s.init.Entities[1].Pose.H0 {
+			t.Fatal(kind, wrecks)
+		}
+	}
+	s, in := deathFixture(t, 0x20)
+	s.init.Entities[1].Participation = 0                             // parked
+	s.init.Entities[0].Kind, s.init.Entities[0].Participation = 1, 2 // player
+	if _, err := s.AdvanceDeaths(in); err != nil || len(s.Events) != 0 {
+		t.Fatal(s.Events, err)
+	}
+}
+
+func TestContactSoundPositionsBeforePresentation(t *testing.T) {
+	s, in := fixture(t, 0)
+	victim, shot := &s.init.Entities[1], &s.Slots[0]
+	shot.Packed = 2 << 2
+	shot.Pose = victim.Pose
+	shot.Pose.H0 -= 200
+	shot.Pose.Height += 23
+	before := shot.Pose
+	if err := s.impact(0, 1, 6, in, 0x10, "contact"); err != nil {
+		t.Fatal(err)
+	}
+	audio := events(s, "sound")
+	if len(audio) != 2 || audio[0].SoundPose != before || audio[1].SoundPose != victim.Pose {
+		t.Fatal(audio)
+	}
+	if shot.Pose != victim.Pose || victim.Participation != 2 {
+		t.Fatal("authoritative snap or loss changed")
+	}
+}

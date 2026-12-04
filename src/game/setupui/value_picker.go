@@ -8,6 +8,7 @@ import (
 
 type pickerValue struct {
 	Key, Label string
+	Disabled   bool
 	Accept     func()
 }
 
@@ -18,7 +19,11 @@ func valuePicker(title string, values []pickerValue, current string) *tview.List
 	list.SetBorder(true).SetTitle(tview.Escape(strings.ToUpper(title))).SetBackgroundColor(amber)
 	selected := 0
 	for i, v := range values {
-		list.AddItem(tview.Escape(v.Label), "", 0, v.Accept)
+		label := tview.Escape(v.Label)
+		if v.Disabled {
+			label = "[silver]" + label + " (unavailable)[-]"
+		}
+		list.AddItem(label, "", 0, v.Accept)
 		if v.Key == current {
 			selected = i
 		}

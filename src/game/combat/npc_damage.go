@@ -98,7 +98,7 @@ func (s *State) applyNPCDamage(victim, slot int, in Input) (uint16, error) {
 	if result.DirectWreck {
 		e := &s.init.Entities[victim]
 		e.DynamicRaw[2], e.ControlRaw[1] = 0, 0 //7A97,7AE0.
-		if err := s.replaceDestroyed(victim, true); err != nil {
+		if err := s.replaceDestroyed(victim, true, false); err != nil {
 			return 0, err
 		}
 	}

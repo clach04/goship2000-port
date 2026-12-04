@@ -27,6 +27,7 @@ type terminalPresentationInputs struct {
 	View                          int
 	GraphicsMode, GraphicsOptions byte
 	AudioEnabled                  bool // Source DE!=0, separate from output mute/volume.
+	SpeechInhibited               bool // Capture DE80 before the terminal loop clears it.
 	Random                        func() uint16
 }
 
@@ -96,7 +97,18 @@ func (t *terminalPresentation) advance(s *flight.State, in terminalPresentationI
 	if !in.AudioEnabled || effect == 0 {
 		return nil, nil
 	}
-	return []sceneAudioCommand{{event: 0x0b}, {event: effect}}, nil
+	request := sceneAudioCommand{event: effect}
+	// Qualify by the ground-contact producer, never by the shared command
+	// number alone. Damage, forced exits and other results keep their callers.
+	switch s.Terminal.Kind {
+	case "hard-landing", "rough-contact":
+		request.landing = landingContinue
+		if t.Frames == 1 {
+			request.landing = landingStart
+			request.speechInhibited = in.SpeechInhibited
+		}
+	}
+	return []sceneAudioCommand{{event: 0x0b}, request}, nil
 }
 
 // draw consumes the immutable latest logical pixel transaction after cockpit

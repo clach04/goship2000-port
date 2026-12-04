@@ -76,6 +76,8 @@ type Event struct {
 	Kind                  string
 	Slot, Actor, Target   int
 	Command, Notification uint16
+	SoundSubject          int                       `json:"-"` // Presentation-only contacted or destroyed row, one based.
+	SoundPose             gamestate.InitializedPose `json:"-"` // Snapshot before a contact snaps the slot onto its target.
 	Value                 int16
 	Source                string
 	Pose                  gamestate.InitializedPose
@@ -169,8 +171,19 @@ func (s *State) emit(kind string, slot, actor, target int, value int16, source s
 	s.Events = append(s.Events, Event{Kind: kind, Slot: slot, Actor: actor, Target: target, Value: value, Source: source})
 }
 func (s *State) sound(in Input, slot int, command uint16, source string) {
+	s.soundAt(in, slot, command, source, -1)
+}
+func (s *State) soundAt(in Input, slot int, command uint16, source string, target int) {
 	if in.AudioEnabled {
-		s.Events = append(s.Events, Event{Kind: "sound", Slot: slot, Actor: s.init.PlayerRow, Command: command, Source: source})
+		e := Event{Kind: "sound", Slot: slot, Actor: s.init.PlayerRow, Command: command, Source: source, SoundSubject: target + 1}
+		if target >= 0 {
+			if slot >= 0 {
+				e.SoundPose = s.Slots[slot].Pose
+			} else {
+				e.SoundPose = s.init.Entities[target].Pose
+			}
+		}
+		s.Events = append(s.Events, e)
 	}
 }
 func (s *State) entity(row int) (*gamestate.InitializedEntity, error) {

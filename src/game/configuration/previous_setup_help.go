@@ -2,6 +2,13 @@ package configuration
 
 // Previously distributed stock wording, used only to recognize unchanged help in saved settings.
 var previousSetupHelp = map[string][]string{
+	"amiga_installation": {
+		"Optional folder containing the Amiga AGA LHA archive. Leave the field empty to follow Original Installation. Relative paths start at the application folder.",
+		"Optional folder containing the Amiga AGA LHA archive or ADF disks. Leave the field empty to follow Original Installation. Relative paths start at the application folder.",
+	},
+	"effects_edition": {"Choose the effects edition. Amiga effects are pending; PC effects play for now."},
+	"rotor_edition":   {"Choose the rotor edition. Amiga rotor playback is pending; the PC rotor plays for now."},
+	"speech_edition":  {"Choose the speech edition. Amiga speech is pending; PC radio calls play for now."},
 	"advanced": {
 		"Unusual persistent preferences. Fixture creation, imports, frame capture and diagnostic runs remain explicit CLI commands.",
 	},

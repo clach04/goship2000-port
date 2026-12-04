@@ -16,6 +16,7 @@ import (
 	"gunship2000-assets/game/flightcontrol"
 	"gunship2000-assets/game/navigation"
 	"gunship2000-assets/game/render3d"
+	"gunship2000-assets/game/sounds"
 	gamestate "gunship2000-assets/game/state"
 	"gunship2000-assets/game/world"
 )
@@ -23,6 +24,10 @@ import (
 // FlightRuntime owns inputs/systems around InitializedMission.PlayerFlight.
 // It has no pilot-save or mission-generator access and never updates wingman AI.
 type FlightRuntime struct {
+	effectSources                           []sounds.FlightSource
+	effectSessionStarted                    bool
+	lastEffectTerminal                      bool
+	lastEffectStep                          uint64
 	OrderRecipient                          int `json:",omitempty"`
 	filmTiming                              *flight.Timing
 	Combat                                  *combat.State
@@ -64,7 +69,8 @@ type FlightRuntime struct {
 	commandInput                            flightCommandTimeline
 	held                                    flightcontrol.Held
 	requireRelease                          bool
-	triggerNeedsRelease                     bool                    // Native handoff: a held APU/menu button is not a fresh fire press.
+	triggerNeedsRelease                     bool // Native handoff: a held APU/menu button is not a fresh fire press.
+	rotorHistory                            flightRotorHistory
 	rotorCommands                           []uint16                // Ordered0bh events; sound sample clock owns playback state.
 	sceneAudio                              []sceneAudioCommand     // One order across rotor and fixed GS2 driver calls.
 	CombatEvents                            []combat.Event          // Bounded diagnostic witness, not a persistent result log.
@@ -429,6 +435,7 @@ func (p *RenderingPreview) applyFlightCommand(encoded int, a *cockpit.Assets) {
 			}
 		} else {
 			r.SystemFlags ^= 2
+			r.sceneAudio = append(r.sceneAudio, p.bayToggleSound())
 			delta = -1
 			if r.SystemFlags&2 != 0 {
 				delta = 1
@@ -728,6 +735,7 @@ func (c *FrontEnd) advanceFlight(seconds float64) (err error) {
 			return c.finishSortieResult()
 		}
 		r.Steps++
+		p.recordRotorState()
 		if r.Steps%64 == 0 && c.filmIsolation == nil {
 			diagnostics.FlightProgress(r.Steps)
 		}

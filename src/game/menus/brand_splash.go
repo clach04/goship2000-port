@@ -46,7 +46,7 @@ func presentBrand(options WindowOptions, shots *windowScreenshots, gamepad *game
 		}
 		focused := rl.IsWindowFocused() && !rl.IsWindowMinimized()
 		left, right := rl.IsMouseButtonDown(rl.MouseButtonLeft), rl.IsMouseButtonDown(rl.MouseButtonRight)
-		buttons := Buttons{Escape: rl.IsKeyDown(rl.KeyEscape), LeftMouse: left, RightMouse: right, FlightFocusLost: !focused}
+		buttons := Buttons{Space: rl.IsKeyDown(rl.KeySpace), Escape: rl.IsKeyDown(rl.KeyEscape), LeftMouse: left, RightMouse: right, FlightFocusLost: !focused}
 		buttons = gamepad.Merge(options.FrontEnd, buttons, float64(rl.GetFrameTime()), 0, 0, false, nil)
 		action := latch.Read(buttons)
 		capture.left, capture.right = left, right
@@ -54,7 +54,7 @@ func presentBrand(options WindowOptions, shots *windowScreenshots, gamepad *game
 		if !start.IsZero() {
 			elapsed = time.Since(start).Seconds()
 		}
-		if elapsed >= 2.5 || focused && (action.Cancel || action.PointerPressed || rl.IsKeyPressed(rl.KeyEscape) || rl.IsMouseButtonPressed(rl.MouseButtonMiddle)) {
+		if elapsed >= 2.5 || focused && (action.Skip || action.Selector1 || action.Cancel || action.PointerPressed || rl.IsKeyPressed(rl.KeyEscape) || rl.IsMouseButtonPressed(rl.MouseButtonMiddle)) {
 			return false, nil
 		}
 		view := officeViewport(rl.GetScreenWidth(), rl.GetScreenHeight(), options.SquarePixels)

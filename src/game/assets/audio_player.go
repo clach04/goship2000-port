@@ -11,11 +11,13 @@ type AudioClip struct {
 }
 
 type AudioAssets struct {
-	Clips         map[string]*AudioClip
-	Policy        string
-	ASoundGS2Data []byte // Verified prepared initialized DS carrier; never original MZ code.
-	GS2Commands   map[uint16]AudioGS2Command
-	GS2Digital    map[uint16]AudioDigitalPlayback
+	AmigaAudioPath string // Validated original Amiga speech source pack.
+	AmigaMusicPath string // Optional sibling pack in the managed player-data directory.
+	Clips          map[string]*AudioClip
+	Policy         string
+	ASoundGS2Data  []byte // Verified prepared initialized DS carrier; never original MZ code.
+	GS2Commands    map[uint16]AudioGS2Command
+	GS2Digital     map[uint16]AudioDigitalPlayback
 }
 
 type AudioDigitalPlayback struct {

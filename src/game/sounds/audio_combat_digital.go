@@ -29,6 +29,9 @@ func (p *AudioPlayer) startGS2Digital() {
 }
 
 func (p *AudioPlayer) clearGS2Digital() {
+	if p.speech != nil {
+		p.speech.radio.reset()
+	}
 	p.digitalCurrent = nil
 	p.digitalPending = [2]*gs2DigitalVoice{}
 	p.digitalFrames = 0
@@ -37,6 +40,9 @@ func (p *AudioPlayer) clearGS2Digital() {
 func (p *AudioPlayer) gs2DigitalSample() float64 {
 	if p.effectsPaused {
 		return 0
+	}
+	if p.speech != nil {
+		return p.speech.radio.sample()
 	}
 	for p.digitalCurrent != nil {
 		clip := p.digitalCurrent.asset.Clip

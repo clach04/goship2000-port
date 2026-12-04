@@ -17,6 +17,14 @@ func Relative(directory, name string) string {
 	return filepath.Join(directory, name)
 }
 
+// An empty preference selects the original folder beside the application.
+func (c Config) AmigaDirectory(install string) string {
+	if c.AmigaInstallation == "" {
+		return Relative(install, DefaultAmigaInstallation)
+	}
+	return Relative(install, c.AmigaInstallation)
+}
+
 // The same exact source-marker rule serves game and SETUP. Installed builds
 // always choose their executable's directory, regardless of the caller's cwd.
 func ApplicationDirectory(override, cwd, executable, module, mode string) (string, error) {

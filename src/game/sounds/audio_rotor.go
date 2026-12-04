@@ -86,8 +86,9 @@ type RotorStream struct {
 }
 
 type flightSoundCommand struct {
-	argument uint16
-	fixed    *assetdata.AudioGS2Command
+	releaseProjectile bool
+	argument          uint16
+	fixed             *assetdata.AudioGS2Command
 }
 
 func newRotorStream(data []byte) (*RotorStream, error) {
@@ -119,13 +120,21 @@ func (r *RotorStream) Command(argument uint16) error {
 	if argument > 15 {
 		return fmt.Errorf("GS2 rotor argument outside verified0..15")
 	}
+	return r.enqueue(flightSoundCommand{argument: argument})
+}
+
+func (r *RotorStream) releaseProjectile() error {
+	return r.enqueue(flightSoundCommand{releaseProjectile: true})
+}
+
+func (r *RotorStream) enqueue(command flightSoundCommand) error {
 	select {
 	case <-r.done:
 		return fmt.Errorf("flight sound worker stopped")
 	default:
 	}
 	select {
-	case r.commands <- flightSoundCommand{argument: argument}:
+	case r.commands <- command:
 		return nil
 	default:
 		return fmt.Errorf("flight sound command queue full")
@@ -137,17 +146,7 @@ func (r *RotorStream) GS2Command(command assetdata.AudioGS2Command) error {
 	if command.Channel < 0 || command.Channel > 6 || command.Alternate < 0 || command.Alternate > 65535 || (command.Alternate != 0 && !(command.EventID == 0x17 && command.Channel == 6 && command.Start == 0x97c && command.Alternate == 0x984 && command.ClearNoise)) {
 		return fmt.Errorf("invalid prepared fixed GS2 command%02x", command.EventID)
 	}
-	select {
-	case <-r.done:
-		return fmt.Errorf("flight sound worker stopped")
-	default:
-	}
-	select {
-	case r.commands <- flightSoundCommand{fixed: &command}:
-		return nil
-	default:
-		return fmt.Errorf("flight sound command queue full")
-	}
+	return r.enqueue(flightSoundCommand{fixed: &command})
 }
 func (r *RotorStream) Status() RotorStatus { r.mu.Lock(); defer r.mu.Unlock(); return r.status }
 
@@ -182,6 +181,12 @@ func (r *RotorStream) run(q *audioSequence) {
 	fail := func(err error) { r.mu.Lock(); r.status.Failure = err.Error(); r.mu.Unlock() }
 	apply := func(command flightSoundCommand) bool {
 		var err error
+		if command.releaseProjectile {
+			// The next 0bh relinquishes F9’s sustained row 6 without rearming PC rotor noise.
+			q.keyoff(6)
+			q.mem[q.base(6)] = 0
+			return true
+		}
 		if command.fixed != nil {
 			err = q.gs2FixedCommand(*command.fixed)
 		} else {

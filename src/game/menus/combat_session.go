@@ -8,6 +8,8 @@ import (
 	"gunship2000-assets/game/combat"
 	"gunship2000-assets/game/diagnostics"
 	"gunship2000-assets/game/render3d"
+	sound "gunship2000-assets/game/sounds"
+	"gunship2000-assets/game/state"
 	"gunship2000-assets/game/world"
 	"log/slog"
 )
@@ -58,10 +60,16 @@ func (p *RenderingPreview) advanceCombat(in combat.Input) error {
 
 func (p *RenderingPreview) collectCombatEvents() {
 	r := p.Flight
+	var contacted [combat.SlotCount]bool
 	for _, e := range r.Combat.DrainEvents() {
 		switch e.Kind {
 		case "sound":
-			r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{event: e.Command, firingAircraft: p.firingAircraft(e.Slot, e.Command)})
+			r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{event: e.Command, occurrence: p.combatOccurrence(e), firingAircraft: p.firingAircraft(e.Slot, e.Command)})
+		case "wreckmodel-ready":
+			if e.SoundSubject > 0 {
+				impact := sound.FlightOccurrence{Action: sound.AircraftWreck, Source: soundPoint(e.Pose, 0)}
+				r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{occurrence: impact})
+			}
 		case "mass":
 			r.MassTerm -= e.Value //57b4 subtracts the definition's word once per allocation.
 		case "salvo":
@@ -72,11 +80,33 @@ func (p *RenderingPreview) collectCombatEvents() {
 		case "launch":
 			if e.Slot >= 0 && e.Slot < len(r.projectileGeneration) {
 				r.projectileGeneration[e.Slot]++
+				contacted[e.Slot] = false
+				if q := p.combatOccurrence(e); q.Action != sound.NoFlightAction {
+					r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{occurrence: q})
+				}
 			}
 			if p.stationaryEnemyMechanics && e.Slot >= 20 && diagnostics.Enabled(slog.LevelInfo) {
 				diagnostics.Info("combat", "Stationary hostile released projectile", "actor", e.Actor, "target", e.Target, "slot", e.Slot, "definition", e.Value, "phase", r.ElapsedDA)
 			}
+		case "impact":
+			if e.Slot >= 0 && e.Slot < len(contacted) {
+				contacted[e.Slot] = true
+			}
+		case "terrain-impact", "world-exit":
+			if e.Slot >= 0 && e.Slot < len(contacted) && !contacted[e.Slot] {
+				if q := p.combatOccurrence(e); q.Action != sound.NoFlightAction {
+					r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{occurrence: q})
+				}
+			}
+			if e.Kind == "world-exit" {
+				continue
+			} // Presentation only; exclude from historical diagnostic combat state.
 		case "hostile-miss", "hostile-impact", "hostile-defended", "hostile-guidance-defeated", "npc-damage":
+			if e.Kind == "hostile-impact" {
+				if q := p.combatOccurrence(e); q.Action != sound.NoFlightAction {
+					r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{occurrence: q})
+				}
+			}
 			if diagnostics.Enabled(slog.LevelDebug) {
 				diagnostics.Debug("combat", "Hostile projectile outcome", "outcome", e.Kind, "actor", e.Actor, "target", e.Target, "slot", e.Slot, "cause", e.Source, "phase", r.ElapsedDA)
 			}
@@ -88,17 +118,45 @@ func (p *RenderingPreview) collectCombatEvents() {
 			if e.Target >= 0 && e.Target < len(r.Avionics.Contacts) {
 				r.Avionics.Contacts[e.Target].Flags = r.Avionics.Contacts[e.Target].Flags&0xf9 | 1
 			}
+		case "cargo-dropped":
+			r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{speech: sound.CargoDropped, speechInhibited: !r.SpeechEnabled})
+			continue // Presentation only; exclude this event from the diagnostic combat history.
 		case "notification":
 			argument := int16(0)
 			if r.Combat.MissionActorsEnabled() && e.Notification == 2 {
 				argument = int16(e.Target)
 			}
-			r.Notifications.Queue(int16(e.Notification), int16(e.Actor), argument)
+			if r.Notifications.Queue(int16(e.Notification), int16(e.Actor), argument) {
+				if radio := notificationSpeech(e.Notification); radio != "" {
+					r.sceneAudio = append(r.sceneAudio, sceneAudioCommand{speech: radio, speechInhibited: !r.SpeechEnabled})
+				}
+			}
 		}
+		e.SoundSubject = 0 // The logical observation has been consumed by presentation.
+		e.SoundPose = state.InitializedPose{}
 		r.CombatEvents = append(r.CombatEvents, e)
 		if len(r.CombatEvents) > 256 {
 			r.CombatEvents = r.CombatEvents[len(r.CombatEvents)-256:]
 		}
+	}
+}
+
+// These are the semantic kinds of newly admitted notifications. Recall and
+// redraw only work on retained rows and cannot generate another radio event.
+func notificationSpeech(kind uint16) string {
+	switch kind {
+	case 2:
+		return sound.EngagingEnemy
+	case 4:
+		return sound.TakingDamage
+	case 10:
+		return sound.PermissionToFire
+	case 11:
+		return sound.ObjectiveSighted
+	case 12:
+		return sound.ExitingCombatZone
+	default:
+		return ""
 	}
 }
 

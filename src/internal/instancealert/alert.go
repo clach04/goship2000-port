@@ -15,16 +15,16 @@ func Show(err error) {
 	if !errors.Is(err, storeowner.ErrInUse) {
 		return
 	}
-	notify(title, message)
+	notify(title, message, false)
 }
 
 // Startup waits for acknowledgment using the desktop facility independently of the game renderer.
 func Startup(component, message string) {
-	notify("GoShip 2000 — "+component+" startup failed", message)
+	notify("GoShip 2000 — "+component+" startup failed", message, false)
 }
 
-func notify(caption, text string) {
-	if e := dialog(caption, text); e != nil {
+func notify(caption, text string, warning bool) {
+	if e := dialog(caption, text, warning); e != nil {
 		fmt.Fprintln(os.Stderr, caption+"\n"+text+"\nSystem dialog unavailable:", e)
 	}
 }

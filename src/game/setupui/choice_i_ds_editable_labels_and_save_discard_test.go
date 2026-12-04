@@ -66,9 +66,12 @@ func TestTcellEventsPopupReturnAndMusicKeyboard(t *testing.T) {
 		send(tcell.KeyDown)
 	}
 	send(tcell.KeyEnter) // PORT SETTINGS, Back selected.
-	send(tcell.KeyDown)  // Original Installation
-	send(tcell.KeyDown)
-	send(tcell.KeyDown)
+	for _, row := range Catalogue("settings") {
+		if row.ID == "mouse_capture" {
+			break
+		}
+		send(tcell.KeyDown)
+	}
 	send(tcell.KeyEnter)
 	send(tcell.KeyDown)
 	send(tcell.KeyEscape)

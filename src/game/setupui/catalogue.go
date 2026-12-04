@@ -115,10 +115,23 @@ func Catalogue(menu string) []Setting {
 				return nil
 			}},
 			toggle("speech", func(c *configuration.Config) *bool { return &c.SpeechEnabled })}
+		a = append(a, soundEditionRows()...)
 	case "controls":
 		a = []Setting{{ID: "joystick", Kind: "device"}, {ID: "basic_controls", Kind: "basic"}, {ID: "advanced_controls", Kind: "controller_advanced"}, {ID: "collective_mode", Kind: "collective_mode"}, {ID: "collective_source_override", Kind: "collective_source"}, {ID: "reset_bindings", Kind: "reset_bindings"}}
 	case "settings":
-		a = []Setting{text("original", func(c *configuration.Config) *string { return &c.Original }), {ID: "saves_location", Kind: "location"}, integer("recording", func(c *configuration.Config) *int { return &c.ReplayMaxMiB }), {ID: "mouse_capture", Kind: "choice", Choices: []string{"click", "disabled"}, Get: func(c *configuration.Config) string { return c.Runtime.MouseCapture }, Set: func(c *configuration.Config, v string) error { c.Runtime.MouseCapture = v; return nil }},
+		a = []Setting{
+			text("original", func(c *configuration.Config) *string { return &c.Original }),
+			text("amiga_installation", func(c *configuration.Config) *string { return &c.AmigaInstallation }),
+			{ID: "amiga_squad_formation_ambience", Kind: "toggle", Get: func(c *configuration.Config) string {
+				if c.AmigaSquadFormationAmbience {
+					return "True"
+				}
+				return "False"
+			}, Set: func(c *configuration.Config, _ string) error {
+				c.AmigaSquadFormationAmbience = !c.AmigaSquadFormationAmbience
+				return nil
+			}},
+			{ID: "saves_location", Kind: "location"}, integer("recording", func(c *configuration.Config) *int { return &c.ReplayMaxMiB }), {ID: "mouse_capture", Kind: "choice", Choices: []string{"click", "disabled"}, Get: func(c *configuration.Config) string { return c.Runtime.MouseCapture }, Set: func(c *configuration.Config, v string) error { c.Runtime.MouseCapture = v; return nil }},
 			{ID: "avoidance_policy", Kind: "choice", Choices: []string{"legacy", "corrected"}, Get: func(c *configuration.Config) string { return string(c.Runtime.AvoidancePolicy) }, Set: func(c *configuration.Config, v string) error {
 				c.Runtime.AvoidancePolicy = configuration.AvoidancePolicy(v)
 				return nil

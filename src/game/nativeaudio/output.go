@@ -16,13 +16,13 @@ func OpenAudioOutput(player *sound.AudioPlayer) (func(), error) {
 	if !rl.IsAudioDeviceReady() {
 		return nil, fmt.Errorf("audio device unavailable; continuing silently")
 	}
-	stream := rl.LoadAudioStream(assetdata.AudioSampleRate, 32, 1)
+	stream := rl.LoadAudioStream(assetdata.AudioSampleRate, 32, 2)
 	if stream.Buffer == nil {
 		rl.CloseAudioDevice()
 		return nil, fmt.Errorf("audio PCM stream unavailable; continuing silently")
 	}
 	player.SetDeviceClock(true)
-	rl.SetAudioStreamCallback(stream, player.Render)
+	rl.SetAudioStreamCallback(stream, player.RenderStereo)
 	rl.PlayAudioStream(stream)
 	return func() {
 		player.Stop()
