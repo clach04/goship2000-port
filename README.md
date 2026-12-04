@@ -15,7 +15,7 @@
 
 ### Beta Release 1.RC1-W6.0 
 
-- Added support for Amiga AGA Sound set. See [Amiga AGA Soundset support](#amiga-aga-soundset-support) for details.
+- Added support for Amiga AGA Sound set (Full *Stereo support*). See [Amiga AGA Soundset support](#amiga-aga-soundset-support) for details.
 - Increased terminal animation length
 - `Selector #1` can now skip logo's an intro same as `space`
 
