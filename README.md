@@ -218,6 +218,7 @@ Editable missions use **`.g2m`** files and published recordings use **`.g2r`** f
 ## Amiga AGA Soundset support
 
 To enable Amiga AGA Soundset support you first need to **provide your own copy** of Gunship 2000 AGA for Amiga. This version was tested mostly with the files provided on *archive.org* **ADF** and **LHA/LHZ** files are supported as long as they contain the proper checksum for AGA sound files. ECS version is **not supported**.
+The **supported versions** are **AGA 3.32** and **CD32** (in theory).
 
 To get started:
 - Create folder `original` in your **goship directory**
