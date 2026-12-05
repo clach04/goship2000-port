@@ -84,7 +84,7 @@ Bug Fixes:
 - QOL Addition: `[Alt]+[←]/[Alt]+[→]` Proper 'yaw' rotation on keyboard (no joystick needed)
 - Saves and Replays maintained in Documents or Home directories by default. 
 - Automatic Steam Game Installation detection. No setup needed. 
-- BUG Fixes: PHIL scenario map texture fix, Wingmen statistics were not always accounted for during missle defense roll (fixed)
+- BUG Fixes: PHIL scenario map texture fix, Wingmen statistic where not always accounted for during missle defense roll (fixed)
 - Fully **portable** *Mission Replays* and *Editor Missions*.
 - Full Legacy Vanilla graphics support (320x200, 10fps, integer rendering engine) and copy protection support (Set in Setup)
 
@@ -222,7 +222,7 @@ The **supported versions** are **AGA 3.32** and **CD32** (in theory).
 
 To get started:
 - Create folder `original` in your **goship directory**
-- Copy either 4 **ADF** disk files, or the **LHA/LHZ** archive into that folder
+- Copy either 4 **ADF** disk files, or the **LHA/LHZ** archive into that folder - filenames do not matter, but file extension does
 - Sound assets will be parsed **upon running the game** or you can manually **rebuild assets** in setup.
 - After that opration in **SETUP/SOUND** Menu **Amiga** options should be unlocked. You can tailor the experience to your liking.
 - Amiga asset files are stored in **SAVES** directory so You wont have to parse them again after update. 
