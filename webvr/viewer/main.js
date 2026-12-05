@@ -17,6 +17,7 @@ scene.background = new THREE.Color(0x081018);
 
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.01, 100);
 camera.position.set(8, 5, 10);
+scene.add(camera);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -38,10 +39,31 @@ scene.add(root);
 let model = null;
 let diagnosticNormals = false;
 let wireframe = false;
+let xrStatus = 'Enter VR to read controllers';
+const previousButtons = new Map();
+
+const xrHud = createXrHud();
+camera.add(xrHud);
+xrHud.visible = false;
 
 const xrButton = VRButton.createButton(renderer);
 xrButton.id = 'xr-button';
 document.body.appendChild(xrButton);
+
+renderer.xr.addEventListener('sessionstart', () => {
+  // The viewer's origin is the user's head position. Move the test model ahead
+  // so the first view is not inside the aircraft geometry.
+  root.position.set(0, 0, -6);
+  root.rotation.set(0, 0, 0);
+  xrHud.visible = true;
+  previousButtons.clear();
+});
+renderer.xr.addEventListener('sessionend', () => {
+  root.position.set(0, 0, 0);
+  root.rotation.set(0, 0, 0);
+  xrHud.visible = false;
+  previousButtons.clear();
+});
 
 const loader = new GLTFLoader();
 loader.load(
@@ -61,8 +83,7 @@ loader.load(
       return;
     }
 
-    // GLB source units are not guaranteed to be metres. Normalize the model to
-    // a four-unit extent for a useful first-look viewer, then center it on grid.
+    // Normalize source units for inspection; this is not a real-world scale.
     const displayScale = 4 / sourceMaxDimension;
     model.scale.setScalar(displayScale);
     model.position.set(
@@ -103,9 +124,7 @@ loader.load(
     panel.textContent = formatStatus({ sourceSize, size, sourceMaxDimension, displayScale });
   },
   (event) => {
-    if (event.total) {
-      panel.textContent = `Loading Apache… ${Math.round(event.loaded / event.total * 100)}%`;
-    }
+    if (event.total) panel.textContent = `Loading Apache… ${Math.round(event.loaded / event.total * 100)}%`;
   },
   (error) => {
     panel.textContent = `Could not load ./009.glb\n${error.message || error}\nSee webvr/viewer/README.md`;
@@ -124,14 +143,13 @@ function makeDiagnosticMaterial() {
 
 function formatStatus({ sourceSize, size, sourceMaxDimension, displayScale }) {
   const dimensions = (value) => `${value.x.toFixed(3)} × ${value.y.toFixed(3)} × ${value.z.toFixed(3)}`;
-  const xrSupport = 'xr' in navigator;
   return [
     'Aircraft 0: APACHE',
     'Model 009 / AH-64A Apache',
     `Source extent: ${dimensions(sourceSize)} (source units)`,
     `Viewer extent: ${dimensions(size)} (normalized units)`,
     `Display scale: ${displayScale.toPrecision(4)}× (source max ${sourceMaxDimension.toPrecision(4)})`,
-    `WebXR API:     ${xrSupport ? 'present' : 'not present'}`,
+    `WebXR API:     ${'xr' in navigator ? 'present' : 'not present'}`,
     'Desktop: drag = orbit, wheel = zoom',
     'Keys: N = normals  W = wireframe  B = grid',
   ].join('\n');
@@ -188,15 +206,123 @@ window.addEventListener('keydown', (event) => {
   else if (keyName === 'b') setGrid(!grid.visible);
 });
 
+function createXrHud() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    side: THREE.DoubleSide,
+  });
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.725), material);
+  hud.position.set(0, -0.18, -1.35);
+  hud.renderOrder = 1000;
+  hud.userData.draw = (lines) => {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'rgba(3, 10, 18, 0.84)';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = '#7cb5d3';
+    context.lineWidth = 4;
+    context.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+    context.font = '32px monospace';
+    context.fillStyle = '#e6f4ff';
+    lines.forEach((line, index) => context.fillText(line, 28, 48 + index * 42, 960));
+    texture.needsUpdate = true;
+  };
+  return hud;
+}
+
+function readControllers() {
+  const session = renderer.xr.getSession();
+  if (!session) return [];
+
+  const lines = ['QUEST INPUT TEST', 'Right stick: roll / pitch', 'Left stick: yaw / collective', 'A/X: reset aircraft  B/Y: grid'];
+  const sources = [...session.inputSources].filter((source) => source.gamepad);
+
+  if (sources.length === 0) {
+    lines.push('No gamepad input sources detected');
+    xrHud.userData.draw(lines);
+    xrStatus = 'Waiting for Quest controllers';
+    return [];
+  }
+
+  const state = [];
+  for (const source of sources) {
+    const hand = source.handedness || 'unknown';
+    const gamepad = source.gamepad;
+    const axes = gamepad.axes;
+    // xr-standard commonly places the thumbstick on axes 2/3 when the
+    // touchpad axes are also represented; controllers with two axes use 0/1.
+    const axisStart = axes.length >= 4 ? axes.length - 2 : 0;
+    const stickX = axes[axisStart] ?? 0;
+    const stickY = axes[axisStart + 1] ?? 0;
+    const buttons = gamepad.buttons;
+    const buttonText = buttons.map((button, index) => {
+      const flags = `${button.pressed ? 'P' : '-'}${button.touched ? 'T' : '-'}`;
+      return `${index}:${flags}`;
+    }).join(' ');
+
+    lines.push(`${hand}: ${gamepad.mapping || 'unmapped'} stick ${stickX.toFixed(2)}, ${stickY.toFixed(2)}`);
+    lines.push(`buttons P=pressed T=thumb-touch: ${buttonText || '(none)'}`);
+    state.push({ hand, stickX: deadZone(stickX), stickY: deadZone(stickY), buttons });
+
+    const faceButton = buttons[4]; // A on right / X on left for xr-standard.
+    const toggleButton = buttons[5]; // B on right / Y on left for xr-standard.
+    const previous = previousButtons.get(hand) || { reset: false, grid: false };
+    const resetPressed = Boolean(faceButton?.pressed);
+    const gridPressed = Boolean(toggleButton?.pressed);
+    if (resetPressed && !previous.reset) resetAircraft();
+    if (gridPressed && !previous.grid) setGrid(!grid.visible);
+    previousButtons.set(hand, { reset: resetPressed, grid: gridPressed });
+  }
+
+  lines.push('T means capacitive touch; P means actively pressed.');
+  xrHud.userData.draw(lines.slice(0, 10));
+  xrStatus = `${sources.length} controller(s); thumb touch is reported per button`;
+  return state;
+}
+
+function deadZone(value, threshold = 0.12) {
+  return Math.abs(value) < threshold ? 0 : value;
+}
+
+function resetAircraft() {
+  root.position.set(0, 0, -6);
+  root.rotation.set(0, 0, 0);
+}
+
+function updateAircraftControls(controllerState, deltaSeconds) {
+  const left = controllerState.find((controller) => controller.hand === 'left');
+  const right = controllerState.find((controller) => controller.hand === 'right');
+  const dt = Math.min(deltaSeconds, 0.05);
+  if (right) {
+    root.rotation.z = THREE.MathUtils.clamp(root.rotation.z - right.stickX * dt * 0.9, -0.8, 0.8);
+    root.rotation.x = THREE.MathUtils.clamp(root.rotation.x + right.stickY * dt * 0.7, -0.8, 0.8);
+  }
+  if (left) {
+    root.rotation.y -= left.stickX * dt * 0.7;
+    root.position.y = THREE.MathUtils.clamp(root.position.y - left.stickY * dt * 1.2, -2, 4);
+  }
+}
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-function render() {
-  if (!renderer.xr.isPresenting) controls.update();
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const deltaSeconds = clock.getDelta();
+  if (renderer.xr.isPresenting) {
+    updateAircraftControls(readControllers(), deltaSeconds);
+  } else {
+    controls.update();
+  }
   renderer.render(scene, camera);
-}
-
-renderer.setAnimationLoop(render);
+});

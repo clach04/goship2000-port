@@ -27,28 +27,29 @@ The viewer reports the source bounding-box dimensions and normalizes the model t
 
 ## Quest 1 test status
 
-Immersive WebXR is confirmed working in the built-in Meta Quest Browser:
+Immersive WebXR is confirmed working in the built-in Meta Quest Browser: Enter VR starts a session, the Apache is visible, and turning the headset changes the view. Quest controller input is now polled through each WebXR input source's gamepad. The current controls are a local viewer prototype only; they do not control or update GoShip simulation state.
 
-- Enter VR starts the immersive session
-- the Apache GLB is visible
-- turning the headset changes the view
-- Quest controller input is not implemented yet
-- the model is visible at the XR starting origin, in the center of the initial view
+## Quest controller test controls
 
-There are no in-VR diagnostic buttons or Quest controls in the current viewer. The desktop Normal, Wireframe, and Grid controls are ordinary webpage controls and are not the in-VR input system.
+The aircraft is placed six normalized viewer units ahead when entering VR, rather than at the headset origin. The in-VR HUD reports controller hand, mapping, thumbstick axes, and each button's state. `T` means `GamepadButton.touched` (capacitive contact); `P` means actively pressed. This allows checking whether the Quest Touch controller reports a resting thumb on a control separately from a press.
+
+- Right thumbstick: roll and pitch the displayed aircraft
+- Left thumbstick: yaw and move vertically (collective test)
+- A/X: reset the displayed aircraft pose
+- B/Y: toggle the grid
+- Triggers and grips: reported in the HUD; not yet assigned an action
+- Headset: view only; it does not steer the aircraft
+
+The input code uses the WebXR gamepad `xr-standard` layout when available and exposes raw button/axis values in the HUD so browser/controller differences can be seen during testing. The viewer's normalized model scale and aircraft movement are diagnostics, not a confirmed real-world scale or flight model. Go remains the intended authority for actual simulation state.
 
 ## Browser notes
 
 - **Meta Quest Browser:** recommended current test target; immersive session entry and headset tracking are confirmed
-- **Firefox Reality:** a 2020 build is usable for some XR history but is not a current supported target. It reaches the page but can get stuck loading `009.glb`; no fix is currently assumed
-- **Wolvic:** pending test. Check HTTPS/WebXR support, GLB loading, the Three.js module imports, and Quest controller/gamepad state
+- **Firefox Reality:** a 2020 build reached the page but appeared to get stuck loading `009.glb`; this observation is not a general compatibility conclusion
+- **Wolvic:** pending test. Check HTTPS/WebXR support, GLB loading, Three.js module imports, and controller gamepad/touch state
 
-## Controls
+## Desktop controls
 
-- Desktop: drag to orbit, scroll to zoom
+- Drag to orbit, scroll to zoom
 - Click the on-screen Normals, Wireframe, and Grid buttons, or use `N`, `W`, and `B`
-- `N` shows a normal-color diagnostic material
-- `W` toggles wireframe
-- `B` toggles the diagnostic grid
-
-The next implementation milestone is Quest controller input. It should first test thumbstick and button state, place the aircraft at a comfortable position ahead of the starting headset pose, and provide a VR-visible test readout before the viewer connects to GoShip simulation state.
+- `N` shows a normal-color diagnostic material; `W` toggles wireframe; `B` toggles the grid
