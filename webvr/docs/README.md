@@ -64,15 +64,45 @@ Each frame may include:
 
 The browser should not receive or rasterize a final desktop frame.
 
+## Current Quest 1 progress
+
+The Apache GLB viewer has passed an immersive WebXR test in the built-in Meta Quest browser:
+
+- the desktop browser renders the normalized Apache model and diagnostics
+- Enter VR starts an immersive session
+- headset view changes when the user turns
+- the aircraft is visible at the WebXR origin
+- the first viewer has no Quest controller controls
+- the model currently appears in the center of the starting view rather than at a separately positioned formation distance
+
+The working browser should remain the primary Quest 1 test target. Browser compatibility should be recorded rather than assumed:
+
+- **Meta Quest Browser:** immersive entry and head tracking confirmed
+- **Firefox Reality 2020 build:** loads the page but appears to get stuck loading the GLB; no compatibility conclusion beyond this observed failure
+- **Wolvic:** not yet tested; recheck the GLB loader, WebXR session entry, and Quest controller API support
+
 ## First milestone
 
 1. Export or copy a single prepared GLB.
 2. Load it in a desktop Three.js scene.
 3. Establish native-to-WebXR coordinate and scale conversion.
-4. Enter an immersive WebXR session on Quest 1.
+4. Enter an immersive WebXR session on Quest 1. **Confirmed in the Meta Quest Browser.**
 5. Verify that the model has recognizable size and orientation in both eyes.
 6. Add a few live position updates.
-7. Add a minimal vector HUD.
+7. Add Quest controller input and a vector HUD.
+
+## Next milestone: controller input
+
+The next implementation should add a Quest controller test before flight-simulation integration:
+
+1. Place the aircraft in a comfortable position ahead of the player instead of directly at the starting origin.
+2. Enumerate connected Quest controller sources and button/axis state.
+3. Display a minimal controller-state readout or HUD in VR.
+4. Prototype aircraft pitch, roll, yaw, throttle, fire, and camera/reset actions as viewer-side test state.
+5. Map the tested inputs to a compact browser-to-Go simulation message protocol.
+6. Keep Go responsible for flight state, collision, weapons, and authoritative poses.
+
+This keeps headset tracking separate from aircraft control. Initially, turning the headset should change the XR view only; controller/thumbstick input should control the prototype aircraft or test camera.
 
 ## Quest 1 constraints
 
