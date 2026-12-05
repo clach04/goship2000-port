@@ -13,7 +13,7 @@
         z-index: 10;
         top: 12px;
         left: 12px;
-        max-width: min(420px, calc(100vw - 24px));
+        max-width: min(440px, calc(100vw - 24px));
         padding: 10px 12px;
         border: 1px solid rgba(180, 220, 255, .35);
         border-radius: 8px;
@@ -23,16 +23,34 @@
         pointer-events: none;
         white-space: pre-wrap;
       }
-      #xr-button {
+      #tools {
         position: fixed;
         z-index: 11;
+        top: 12px;
         right: 12px;
-        bottom: 12px;
+        display: flex;
+        gap: 6px;
       }
+      #tools button, #xr-button {
+        border: 1px solid #7699ad;
+        border-radius: 6px;
+        padding: 8px 10px;
+        background: rgba(4, 10, 16, .9);
+        color: #e6f4ff;
+        font: 13px monospace;
+        cursor: pointer;
+      }
+      #tools button[aria-pressed="true"] { background: #28516a; }
+      #xr-button { position: fixed; z-index: 11; right: 12px; bottom: 12px; }
     </style>
   </head>
   <body>
     <div id="panel">Loading Apache model 009.glb…</div>
+    <div id="tools" aria-label="Viewer diagnostics">
+      <button type="button" data-toggle="normals" aria-pressed="false">Normals</button>
+      <button type="button" data-toggle="wireframe" aria-pressed="false">Wireframe</button>
+      <button type="button" data-toggle="grid" aria-pressed="true">Grid</button>
+    </div>
     <script type="importmap">
       {
         "imports": {
