@@ -84,7 +84,7 @@ Bug Fixes:
 - QOL Addition: `[Alt]+[←]/[Alt]+[→]` Proper 'yaw' rotation on keyboard (no joystick needed)
 - Saves and Replays maintained in Documents or Home directories by default. 
 - Automatic Steam Game Installation detection. No setup needed. 
-- BUG Fixes: PHIL scenario map texture fix, Wingmen statistic where not always accounted for during missle defense roll (fixed)
+- BUG Fixes: PHIL scenario map texture fix, Wingmen statistics were not always accounted for during missle defense roll (fixed)
 - Fully **portable** *Mission Replays* and *Editor Missions*.
 - Full Legacy Vanilla graphics support (320x200, 10fps, integer rendering engine) and copy protection support (Set in Setup)
 
