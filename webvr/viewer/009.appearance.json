@@ -1,0 +1,6 @@
+{
+  "model": "009",
+  "palette": "GULFDAY",
+  "note": "Diagnostic appearance carrier. Equal-byte source words map low byte to palette index. Special/unresolved words are not asserted as canonical colors.",
+  "primitives": []
+}
