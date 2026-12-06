@@ -10,25 +10,21 @@ The Go-side flight simulation remains authoritative. The browser/Quest side owns
 
 ## Appearance milestone
 
-Model 009 now has a prepared appearance carrier for testing source-indexed colors. The generated carrier maps each source primitive's `glb_triangle_range` to an interpreted material:
+Private appearance files may now be supplied through `webvr/viewer/local/` and a private `appearance-manifest.json`. The viewer uses no tracked palette JSON, GLB appearance JSON, or private palette values. It exposes Neutral plus locally discovered palette names and falls back safely when private data is missing or invalid.
 
-- equal 16-bit bytes, such as `0x6868`, map the low byte through the GULFDAY palette
-- unresolved, destination-match, and live-memory fill words remain diagnostic
-- the current diagnostic treatment is explicit in the output and should not be mistaken for a canonical source recolor
+Palette materials are opaque and `DoubleSide` in the viewer. A palette remains preliminary until visually confirmed.
 
-The initial GULFDAY colors look like a positive improvement in desktop and Quest viewing, but their accuracy is not confirmed. The 009 GLB remains geometry-only. The original sidecar primitive metadata is retained separately and is intended for use by the browser renderer, not copied into the GLB as guessed material values.
+## Controller and desktop plan
 
-## Rendering observation and investigation
-
-In desktop and VR/Quest viewing, model 009 may look see-through from behind: cockpit-cover colors are visible through/inside the helicopter. Palette materials are opaque; the current palette `MeshBasicMaterial`s use Three.js's default front-side rendering, whereas the neutral diagnostic material is DoubleSide. This points first to back-face culling, inconsistent face winding, or overlapping/interior source surfaces—not palette alpha—and the diagnostic's DoubleSide behavior can mask the distinction.
-
-Triangle coverage is guarded at load time: the appearance ranges must start at triangle zero, be contiguous without overlap, and cover the full GLB index-buffer triangle count. The current sidecar has 74 ranges ending at triangle 127 (128 triangles total) and no `two_sided` values. The source schema does retain a `TwoSided` flag on geometry groups, but the original metadata and GLB needed to audit model 009's actual flags and winding are not present in this repository snapshot. Therefore neither the winding defect nor source sidedness can be confirmed from the checked-in carrier alone.
-
-A targeted renderer path is now in place: an optional boolean `two_sided` on each appearance primitive selects a DoubleSide palette material only for that mapped range. Omitted flags remain front-sided; diagnostic materials remain DoubleSide. This avoids changing all materials and allows the source metadata to drive only intentionally two-sided faces. Browser-free tests cover the range mapping, opt-in behavior, and exact coverage guard (`cd webvr/viewer && node --test appearance-ranges.test.mjs`). The checked-in sidecar does not yet exercise a true source flag, so the visual fix is pending regeneration/enrichment from the original metadata and confirmation on desktop and Quest.
+- Desktop: independent Model and Palette dropdowns.
+- Quest: left grip opens model selection; right grip opens palette selection.
+- The right and left thumbsticks navigate their respective menus.
+- Trigger loads a model or applies a palette.
+- Other controller bindings remain unchanged.
 
 ## Next implementation
 
-1. Join source `TwoSided` group flags to each `glb_triangle_range` when generating `009.appearance.json`; do not infer them from color or from a visual guess.
-2. Compare front- and back-face behavior from behind and inside, and inspect GLB triangle winding/normals against the source geometry before deciding whether any one-sided source faces need winding correction.
-3. Re-test the flagged-only DoubleSide variant in desktop and Quest. Keep unconfirmed palette accuracy labeled preliminary.
-4. Extend the palette/appearance test to assert the regenerated carrier's exact 128-triangle coverage and source sidedness once the local source metadata is available.
+1. Supply locally generated appearance carriers and palettes for models 009, 058, 059, 122, 123, 138, and 139. Keep all private files outside Git.
+2. For model 139, verify whether gunship/scout use the same base color mapping or require separate runtime carriers.
+3. Extend visual testing across each private time-of-day palette and compare desktop with Quest.
+4. Retain exact triangle coverage checks and reject private carriers that overlap or do not cover the full GLB triangle stream.
