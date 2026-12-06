@@ -1,15 +1,9 @@
 # WebXR Viewer
 
-Private appearance data is produced from your locally prepared assets. The extractor writes model-specific triangle mappings and separate selected-palette runtime files in ignored `webvr/viewer/local/`. The viewer combines the chosen model mapping and selected palette before changing mesh materials.
+Model and palette files are private local runtime data. The extractor writes them to ignored `webvr/viewer/local/`. It emits palette documents containing RGB6 plus model-specific triangle mappings; the viewer uses the selected model's mapping with the selected palette.
 
-If a color load fails, the model remains visible with the neutral material and the status panel reports the error. Palette files must contain `palette_rgb6_base64`; model mapping files must contain `model` and `primitives`. Palette accuracy is still preliminary.
+Run `python3 webvr/extract_viewer_appearance.py /path/to/loose-prepared-assets --force`, then copy the corresponding seven GLBs into `webvr/viewer/`. Serve the directory over HTTP on desktop; Quest WebXR needs a secure origin. Generated JSON and GLBs must not be committed.
 
-From the repository root:
+If appearance loading fails, the model remains visible with its prior/neutral materials and the status panel reports the reason. Palette materials are opaque and DoubleSide. Palette accuracy remains preliminary.
 
-```bash
-python3 webvr/extract_viewer_appearance.py /path/to/loose-prepared-assets --force
-python3 -m unittest webvr/tests/test_extract_viewer_appearance.py
-node --test webvr/viewer/appearance-ranges.test.mjs
-```
-
-Serve `webvr/viewer` with HTTP for desktop; use HTTPS/trusted secure origin for Quest WebXR. Copy the seven local prepared GLBs into the viewer folder; do not commit GLBs or generated JSON.
+Desktop: use Model and Palette dropdowns. Quest: left grip opens model selection; right grip opens palette selection; use the corresponding stick to navigate and trigger to load/apply.
