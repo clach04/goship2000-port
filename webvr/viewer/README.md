@@ -17,9 +17,11 @@ Open `http://localhost:8080/` for desktop testing. Quest 1 should use HTTPS or a
 
 Place each prepared GLB in this directory. The static model list is `009.glb`, `058.glb`, `059.glb`, `122.glb`, `123.glb`, `138.glb`, and `139.glb`; `009.glb` remains the default.
 
-Model `009.glb` loads the adjacent `009.appearance.json` carrier. It contains the supplied GULFDAY RGB6 palette and each source primitive's GLB triangle range and 16-bit source color word. Equal, nonzero color bytes map to that palette index; zero-color faces are shown in the diagnostic material because their source fill is destination-dependent. This is a useful palette-backed visual test, not a claim that every source rendering effect is reconstructed.
+Model `009.glb` loads the adjacent `009.appearance.json` carrier. It contains the supplied GULFDAY RGB6 palette and each source primitive's GLB triangle range and 16-bit source color word. Equal, nonzero bytes select an opaque palette color; unresolved, destination-dependent, and live-memory fills remain diagnostic. The palette colors are a preliminary visual improvement, not yet confirmed accurate.
 
-The GLB contains the geometry and index buffer. Color instructions and source-to-triangle correspondence live in the sidecar metadata and are applied by the viewer at load time. Other listed models currently use the neutral diagnostic material until their sidecars are prepared.
+Palette materials are opaque and front-sided by default. An optional boolean `two_sided` on an appearance primitive selects a DoubleSide variant for only that source range. Emit this field from the source primitive metadata; do not make every palette material DoubleSide as a workaround. The current checked-in sidecar does not yet include `two_sided`, so all its palette ranges retain the front-sided default. Diagnostic and normal-inspection materials remain DoubleSide.
+
+The GLB contains the geometry and index buffer. Color instructions and source-to-triangle correspondence live in the sidecar metadata and are applied by the viewer at load time. Other listed models use a neutral diagnostic material until appearance data is prepared.
 
 ## Quest controls
 
@@ -44,3 +46,9 @@ The GLB contains the geometry and index buffer. Color instructions and source-to
 - Drag to orbit, scroll to zoom
 - Select a model from the dropdown
 - On-screen Normals, Wireframe, and Grid buttons; shortcuts `N`, `W`, `B`
+
+## Rendering investigation
+
+The GULFDAY result looks better in initial desktop/Quest viewing, but palette fidelity is unconfirmed. The helicopter has also appeared see-through from behind in both environments, with cockpit-cover colors visible inside. Palette materials use full opacity (`transparent: false` by default); Three.js front-face culling is a more plausible cause than alpha transparency. The existing diagnostic material is DoubleSide, which can hide a winding/culling issue when comparing against palette mode.
+
+The appearance-group helper enforces continuous, non-overlapping triangle coverage and opts into DoubleSide only for ranges explicitly marked `two_sided`. `node --test appearance-ranges.test.mjs` tests the grouping policy and coverage guard without requiring a browser or local Three.js install. A real visual confirmation still needs the source metadata/GLB pair and desktop plus Quest testing; check source `two_sided` flags and GLB winding before expanding sidedness.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { buildAppearanceGroups } from './appearance-ranges.mjs';
 
 const MODEL_FILES = ['009.glb', '058.glb', '059.glb', '122.glb', '123.glb', '138.glb', '139.glb'];
 const panel = document.querySelector('#panel');
@@ -206,43 +207,28 @@ function applyAppearance(object, appearance) {
     const b6 = decoded.charCodeAt(index * 3 + 2);
     const color = new THREE.Color();
     color.setRGB(...[r6, g6, b6].map((v) => ((v << 2) | (v >> 4)) / 255), THREE.SRGBColorSpace);
-    return new THREE.MeshBasicMaterial({ color, wireframe });
+    return color;
   });
+  const frontMaterials = palette.map((color) => new THREE.MeshBasicMaterial({ color, wireframe }));
+  const doubleMaterials = palette.map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, wireframe }));
   const diagnostic = makeDiagnosticMaterial();
-  const diagnosticNormal = makeNormalMaterial();
-  const materials = [...palette, diagnostic];
-  const normalMaterials = materials.map((_, index) => index === 256 ? diagnosticNormal : makeNormalMaterial());
+  const materials = [...frontMaterials, ...doubleMaterials, diagnostic];
+  const normalMaterials = materials.map((_, index) => index === 512 ? makeNormalMaterial() : makeNormalMaterial());
   const meshes = [];
   object.traverse((node) => { if (node.isMesh) meshes.push(node); });
   if (meshes.length !== 1) throw new Error(`expected one GLB mesh, found ${meshes.length}`);
   const mesh = meshes[0];
   const indexCount = mesh.geometry.index?.count ?? 0;
   const triangleCount = Math.floor(indexCount / 3);
-  const rows = [...appearance.primitives].sort((a, b) => a.triangle_start - b.triangle_start);
-  let nextTriangle = 0;
+  const appearanceGroups = buildAppearanceGroups(appearance.primitives, triangleCount);
   mesh.geometry.clearGroups();
-  let diagnosticTriangles = 0;
-  for (const primitive of rows) {
-    const { triangle_start: start, triangle_count: count, source_colour: word } = primitive;
-    if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 0 || start + count > triangleCount) {
-      throw new Error(`invalid triangle range ${start}+${count} for ${triangleCount} GLB triangles`);
-    }
-    if (count === 0) continue;
-    if (start !== nextTriangle) throw new Error(`triangle range gap/overlap at ${nextTriangle}, found ${start}`);
-    const hi = (word >>> 8) & 0xff;
-    const lo = word & 0xff;
-    // The source indexed fill uses equal bytes as a solid DAC index. Zero and
-    // unequal-byte operations need draw-time state, so keep them diagnostic.
-    const materialIndex = lo !== 0 && lo === hi ? lo : 256;
-    if (materialIndex === 256) diagnosticTriangles += count;
-    mesh.geometry.addGroup(start * 3, count * 3, materialIndex);
-    nextTriangle += count;
+  for (const group of appearanceGroups.groups) {
+    mesh.geometry.addGroup(group.start * 3, group.count * 3, group.materialIndex);
   }
-  if (nextTriangle !== triangleCount) throw new Error(`appearance covers ${nextTriangle}/${triangleCount} triangles`);
   mesh.userData.viewerBaseMaterials = materials;
   mesh.userData.viewerNormalMaterials = normalMaterials;
   mesh.material = diagnosticNormals ? normalMaterials : materials;
-  return ` — ${appearance.palette} palette; ${triangleCount - diagnosticTriangles}/${triangleCount} indexed-color triangles, ${diagnosticTriangles} diagnostic`;
+  return ` — ${appearance.palette} palette; ${triangleCount - appearanceGroups.diagnosticTriangles}/${triangleCount} indexed-color triangles, ${appearanceGroups.diagnosticTriangles} diagnostic, ${appearanceGroups.twoSidedTriangles} source two-sided`;
 }
 
 function disposeObject(object) {
