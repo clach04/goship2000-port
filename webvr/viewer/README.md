@@ -4,73 +4,33 @@ A lightweight Three.js desktop and Quest 1 test viewer for prepared GLB models.
 
 ## Running locally
 
-Serve this directory rather than opening `index.html` as a file:
+Serve `webvr/viewer` over HTTP rather than opening `index.html` directly:
 
 ```bash
 cd webvr/viewer
 python3 -m http.server 8080
 ```
 
-Open `http://localhost:8080/` for desktop testing. Quest 1 should use HTTPS or a trusted secure local-network deployment for immersive WebXR.
+Open `http://localhost:8080/` for desktop testing. Quest Browser requires HTTPS or a trusted secure local-network setup for immersive WebXR.
 
-## Private appearance data
+## Local-only model and palette preparation
 
-Prepared appearance files are runtime-only and must not be committed. Place private data under:
+The viewer needs prepared GLBs plus model range mappings and palette data. None of those generated assets belong in Git. From the repository root, run:
 
-```text
-webvr/viewer/local/
-  appearance-manifest.json
-  009-gulfsomething.json
+```bash
+python3 webvr/extract_viewer_appearance.py /path/to/your/loose-prepared-assets
 ```
 
-The manifest is an optional, local-only JSON object:
+The input must contain `world/index.json` and each referenced GLB under `world/`. By default the extractor writes `webvr/viewer/local/appearance-manifest.json`, one model mapping per supported model, and palette files. It validates that the source `glb_triangle_range` values cover each GLB triangle exactly once and carries source `two_sided` metadata forward. Add `--force` only when intentionally regenerating those private outputs.
 
-```json
-{
-  "palettes": [
-    { "name": "GULFDAY", "file": "009-gulfsomething.json" }
-  ]
-}
-```
+Copy the seven prepared GLBs (`009`, `058`, `059`, `122`, `123`, `138`, and `139`) into `webvr/viewer/`. Both `/webvr/viewer/local/` and viewer-level `*.glb` files are ignored by Git. Never commit original game data or derived private palette/mapping data.
 
-Each palette file must describe one model and contain the local private RGB6 palette plus GLB triangle ranges. The repository contains no source names or values beyond the local operator's private prepared files:
+The viewer starts in Neutral if local outputs are absent. A palette changes only color lookup; model-specific triangle mappings are shared across palette choices. Unsupported or absent palettes fall back to Neutral and report an error in the status panel.
 
-```json
-{
-  "model": "009",
-  "palette": "GULFDAY",
-  "palette_rgb6_base64": "...768 RGB6 bytes as base64...",
-  "primitives": [
-    { "triangle_start": 0, "triangle_count": 1, "source_colour": 26728 }
-  ]
-}
-```
+## Controls
 
-No tracked `.glb`, `*.appearance.json`, or `local/` runtime file is required to build or test source code. The viewer starts on Neutral and catches missing or invalid private appearance data with a neutral fallback. Palette accuracy is preliminary until visually confirmed from privately prepared source data.
+Desktop: drag to orbit, wheel to zoom, select Model and Palette from their dropdowns. Normals/Wireframe/Grid buttons and `N`, `W`, `B` shortcuts remain available.
 
-## Desktop controls
+Quest: right thumbstick rolls/pitches, left thumbstick yaws/moves vertically, A/X resets, B toggles help, Y toggles grid. Left grip opens the model menu; right grip opens the palette menu. Use the corresponding stick to navigate and that controller's trigger to load/apply.
 
-- Drag to orbit, scroll to zoom
-- Select a model from the dropdown
-- Select a private palette from the Palette dropdown
-- Normals, Wireframe, and Grid diagnostic controls
-- Shortcuts `N`, `W`, `B`
-
-## Quest controls
-
-- Right thumbstick: roll and pitch
-- Left thumbstick: yaw and vertical movement
-- A/X: reset pose
-- B: toggle the help HUD
-- Y: toggle grid
-- Left grip: open/close model menu
-- Right grip: open/close palette menu
-- Trigger: load selected model or apply selected palette
-- Left thumbstick navigates model menu; right thumbstick navigates palette menu
-
-## Browser notes
-
-- Meta Quest Browser is the confirmed test target
-- Palette and GLB runtime files require the viewer to be served, not opened via `file://`
-- Firefox Reality 2020 appeared stuck loading GLB
-- Wolvic was tested and is currently considered unsuitable for this prototype
+Palette assignments are preliminary visual tests, not confirmed color-accuracy claims.

@@ -2,29 +2,20 @@
 
 ## Goal
 
-Create a stereoscopic native-3D WebXR flight experience for Meta Quest 1.
+Create a stereoscopic native-3D WebXR flight experience for Meta Quest 1. The Go-side simulation remains authoritative; the browser/Quest side owns XR rendering, controls, meshes, and presentation.
 
-V1 uses GPU geometry in WebGL2 rather than reproducing the existing CPU-rendered 320x200 presentation. The initial visual direction is solid or lightly shaded geometry, no cockpit or textures, a small terrain patch, and simple controls.
+## Appearance pipeline
 
-The Go-side flight simulation remains authoritative. The browser/Quest side owns the XR session, headset poses, per-eye cameras, input, GPU resources, meshes, and presentation state.
+Model 009's GULFDAY palette looked like a preliminary improvement, but palette results have not been confirmed accurate. The front/rear visibility issue was resolved in the viewer with opaque `DoubleSide` palette materials.
 
-## Appearance milestone
+Private source data and generated runtime assets are not to be committed. The tracked `webvr/viewer/009.appearance.json` is slated for deletion; the viewer now expects all model mappings and palettes under ignored `webvr/viewer/local/` and defaults to Neutral when they are absent.
 
-Private appearance files may now be supplied through `webvr/viewer/local/` and a private `appearance-manifest.json`. The viewer uses no tracked palette JSON, GLB appearance JSON, or private palette values. It exposes Neutral plus locally discovered palette names and falls back safely when private data is missing or invalid.
+`webvr/extract_viewer_appearance.py` reads a local prepared directory's `world/index.json`, extracts source primitive triangle ranges and inherited `two_sided` metadata for models 009, 058, 059, 122, 123, 138, and 139, and exports RGB6 palettes to the ignored local runtime directory. The viewer combines one model mapping with any selected palette so time-of-day palettes do not need duplicate per-model sidecars. It checks full, non-overlapping triangle coverage.
 
-Palette materials are opaque and `DoubleSide` in the viewer. A palette remains preliminary until visually confirmed.
+## Testing / next steps
 
-## Controller and desktop plan
-
-- Desktop: independent Model and Palette dropdowns.
-- Quest: left grip opens model selection; right grip opens palette selection.
-- The right and left thumbsticks navigate their respective menus.
-- Trigger loads a model or applies a palette.
-- Other controller bindings remain unchanged.
-
-## Next implementation
-
-1. Supply locally generated appearance carriers and palettes for models 009, 058, 059, 122, 123, 138, and 139. Keep all private files outside Git.
-2. For model 139, verify whether gunship/scout use the same base color mapping or require separate runtime carriers.
-3. Extend visual testing across each private time-of-day palette and compare desktop with Quest.
-4. Retain exact triangle coverage checks and reject private carriers that overlap or do not cover the full GLB triangle stream.
+1. Run the extractor against locally prepared assets and inspect its coverage validation.
+2. Copy the seven corresponding GLBs to `webvr/viewer/`; all are ignored locally.
+3. Run the viewer and verify colors work on desktop, then test model/palette selection and Quest grip controls.
+4. Capture which available palettes represent the desired times of day; do not assume palette naming until verified from local data.
+5. Keep palette fidelity marked preliminary pending visual comparison.
