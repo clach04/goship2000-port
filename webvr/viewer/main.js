@@ -3,7 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 
+const MODEL_FILES = ['009.glb', '058.glb', '059.glb', '122.glb', '123.glb', '138.glb', '139.glb'];
 const panel = document.querySelector('#panel');
+const modelSelect = document.querySelector('#model-select');
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -25,111 +27,141 @@ controls.target.set(0, 1, 0);
 controls.update();
 
 scene.add(new THREE.HemisphereLight(0xddeeff, 0x24303a, 1.6));
-const key = new THREE.DirectionalLight(0xffffff, 2.1);
-key.position.set(6, 10, 8);
-scene.add(key);
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+keyLight.position.set(6, 10, 8);
+scene.add(keyLight);
 
 const grid = new THREE.GridHelper(40, 40, 0x4c829e, 0x20323d);
 scene.add(grid);
 
 const root = new THREE.Group();
-root.name = 'Aircraft-0-Apache';
+root.name = 'Aircraft-0';
 scene.add(root);
 
 let model = null;
+let currentModelFile = '009.glb';
 let diagnosticNormals = false;
 let wireframe = false;
 let helpVisible = true;
+let menuOpen = false;
+let menuSelection = 0;
+let modelStatus = 'Loading 009.glb…';
+let lastMenuNavigation = 0;
 const previousButtons = new Map();
 
 const xrHud = createXrHud();
 camera.add(xrHud);
 xrHud.visible = false;
 
+for (const file of MODEL_FILES) {
+  const option = document.createElement('option');
+  option.value = file;
+  option.textContent = file;
+  modelSelect.append(option);
+}
+modelSelect.value = currentModelFile;
+modelSelect.addEventListener('change', () => loadModel(modelSelect.value));
+
 const xrButton = VRButton.createButton(renderer);
 xrButton.id = 'xr-button';
 document.body.appendChild(xrButton);
 
 renderer.xr.addEventListener('sessionstart', () => {
-  // The viewer's origin is the user's head position. Move the test model ahead
-  // so the first view is not inside the aircraft geometry.
   resetAircraft();
   helpVisible = true;
-  xrHud.visible = helpVisible;
+  menuOpen = false;
+  xrHud.visible = true;
   previousButtons.clear();
 });
 renderer.xr.addEventListener('sessionend', () => {
   root.position.set(0, 0, 0);
   root.rotation.set(0, 0, 0);
   xrHud.visible = false;
+  menuOpen = false;
   previousButtons.clear();
 });
 
 const loader = new GLTFLoader();
-loader.load(
-  './009.glb',
-  (gltf) => {
-    model = gltf.scene;
-    root.add(model);
+loadModel(currentModelFile);
 
-    model.updateWorldMatrix(true, true);
-    const sourceBox = new THREE.Box3().setFromObject(model);
-    const sourceSize = sourceBox.getSize(new THREE.Vector3());
-    const sourceCenter = sourceBox.getCenter(new THREE.Vector3());
-    const sourceMaxDimension = Math.max(sourceSize.x, sourceSize.y, sourceSize.z);
+function loadModel(file) {
+  if (!MODEL_FILES.includes(file)) return;
+  currentModelFile = file;
+  modelSelect.value = file;
+  modelStatus = `Loading ${file}…`;
+  loader.load(
+    `./${file}`,
+    (gltf) => {
+      const nextModel = gltf.scene;
+      nextModel.updateWorldMatrix(true, true);
+      const sourceBox = new THREE.Box3().setFromObject(nextModel);
+      const sourceSize = sourceBox.getSize(new THREE.Vector3());
+      const sourceCenter = sourceBox.getCenter(new THREE.Vector3());
+      const sourceMaxDimension = Math.max(sourceSize.x, sourceSize.y, sourceSize.z);
 
-    if (!Number.isFinite(sourceMaxDimension) || sourceMaxDimension <= 0) {
-      panel.textContent = '009.glb loaded, but it contains no visible-size geometry.';
-      return;
-    }
+      if (!Number.isFinite(sourceMaxDimension) || sourceMaxDimension <= 0) {
+        modelStatus = `${file} has no visible-size geometry`;
+        disposeObject(nextModel);
+        return;
+      }
 
-    // Normalize source units for inspection; this is not a real-world scale.
-    const displayScale = 4 / sourceMaxDimension;
-    model.scale.setScalar(displayScale);
-    model.position.set(
-      -sourceCenter.x * displayScale,
-      -sourceBox.min.y * displayScale,
-      -sourceCenter.z * displayScale,
-    );
+      const displayScale = 4 / sourceMaxDimension;
+      nextModel.scale.setScalar(displayScale);
+      nextModel.position.set(
+        -sourceCenter.x * displayScale,
+        -sourceBox.min.y * displayScale,
+        -sourceCenter.z * displayScale,
+      );
+      nextModel.traverse((node) => {
+        if (!node.isMesh) return;
+        node.frustumCulled = true;
+        if (!node.geometry.attributes.normal) node.geometry.computeVertexNormals();
+        const originals = Array.isArray(node.material) ? node.material : [node.material];
+        node.userData.viewerBaseMaterials = originals.map(() => makeDiagnosticMaterial());
+        node.userData.viewerNormalMaterials = originals.map(() => new THREE.MeshNormalMaterial({
+          side: THREE.DoubleSide,
+          wireframe,
+        }));
+        node.material = originals.length === 1
+          ? node.userData.viewerBaseMaterials[0]
+          : node.userData.viewerBaseMaterials;
+      });
 
-    model.traverse((node) => {
-      if (!node.isMesh) return;
-      node.frustumCulled = true;
-      if (!node.geometry.attributes.normal) node.geometry.computeVertexNormals();
+      if (model) {
+        root.remove(model);
+        disposeObject(model);
+      }
+      model = nextModel;
+      root.add(model);
+      updateMaterials();
 
-      const originals = Array.isArray(node.material) ? node.material : [node.material];
-      node.userData.viewerBaseMaterials = originals.map(() => makeDiagnosticMaterial());
-      node.userData.viewerNormalMaterials = originals.map(() => new THREE.MeshNormalMaterial({
-        side: THREE.DoubleSide,
-        wireframe,
-      }));
-      node.material = originals.length === 1
-        ? node.userData.viewerBaseMaterials[0]
-        : node.userData.viewerBaseMaterials;
-    });
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      modelStatus = `${file}: source ${formatDimensions(sourceSize)}; viewer ${formatDimensions(size)}; scale ${displayScale.toPrecision(4)}×`;
+      panel.textContent = formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale);
+    },
+    (event) => {
+      if (event.total) modelStatus = `Loading ${file}… ${Math.round(event.loaded / event.total * 100)}%`;
+    },
+    (error) => {
+      modelStatus = `Could not load ${file}: ${error.message || error}`;
+      panel.textContent = `${modelStatus}\nSee webvr/viewer/README.md`;
+    },
+  );
+}
 
-    root.updateWorldMatrix(true, true);
-    const box = new THREE.Box3().setFromObject(root);
-    const size = box.getSize(new THREE.Vector3());
-    controls.target.set(0, size.y * 0.5, 0);
-
-    const maxDimension = Math.max(size.x, size.y, size.z);
-    const cameraDistance = Math.max(8, maxDimension * 2.4);
-    camera.position.set(cameraDistance, cameraDistance * 0.45, cameraDistance);
-    camera.near = Math.max(0.001, maxDimension / 1000);
-    camera.far = Math.max(100, maxDimension * 20);
-    camera.updateProjectionMatrix();
-    controls.update();
-
-    panel.textContent = formatStatus({ sourceSize, size, sourceMaxDimension, displayScale });
-  },
-  (event) => {
-    if (event.total) panel.textContent = `Loading Apache… ${Math.round(event.loaded / event.total * 100)}%`;
-  },
-  (error) => {
-    panel.textContent = `Could not load ./009.glb\n${error.message || error}\nSee webvr/viewer/README.md`;
-  },
-);
+function disposeObject(object) {
+  object.traverse((node) => {
+    if (!node.isMesh) return;
+    node.geometry?.dispose();
+    const materials = [
+      ...(Array.isArray(node.material) ? node.material : [node.material]),
+      ...(node.userData.viewerBaseMaterials || []),
+      ...(node.userData.viewerNormalMaterials || []),
+    ];
+    for (const material of materials) material?.dispose();
+  });
+}
 
 function makeDiagnosticMaterial() {
   return new THREE.MeshStandardMaterial({
@@ -141,13 +173,15 @@ function makeDiagnosticMaterial() {
   });
 }
 
-function formatStatus({ sourceSize, size, sourceMaxDimension, displayScale }) {
-  const dimensions = (value) => `${value.x.toFixed(3)} × ${value.y.toFixed(3)} × ${value.z.toFixed(3)}`;
+function formatDimensions(value) {
+  return `${value.x.toFixed(3)} × ${value.y.toFixed(3)} × ${value.z.toFixed(3)}`;
+}
+
+function formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale) {
   return [
-    'Aircraft 0: APACHE',
-    'Model 009 / AH-64A Apache',
-    `Source extent: ${dimensions(sourceSize)} (source units)`,
-    `Viewer extent: ${dimensions(size)} (normalized units)`,
+    `Aircraft model: ${file}`,
+    `Source extent: ${formatDimensions(sourceSize)} (source units)`,
+    `Viewer extent: ${formatDimensions(size)} (normalized units)`,
     `Display scale: ${displayScale.toPrecision(4)}× (source max ${sourceMaxDimension.toPrecision(4)})`,
     `WebXR API:     ${'xr' in navigator ? 'present' : 'not present'}`,
     'Desktop: drag = orbit, wheel = zoom',
@@ -209,7 +243,7 @@ window.addEventListener('keydown', (event) => {
 function createXrHud() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
-  canvas.height = 512;
+  canvas.height = 768;
   const context = canvas.getContext('2d');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -219,78 +253,119 @@ function createXrHud() {
     depthTest: false,
     side: THREE.DoubleSide,
   });
-  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.725), material);
-  hud.position.set(0, -0.18, -1.35);
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.16), material);
+  hud.position.set(0, -0.22, -1.5);
   hud.renderOrder = 1000;
   hud.userData.draw = (lines) => {
     context.clearRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = 'rgba(3, 10, 18, 0.84)';
+    context.fillStyle = 'rgba(3, 10, 18, 0.88)';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.strokeStyle = '#7cb5d3';
     context.lineWidth = 4;
     context.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
-    context.font = '32px monospace';
+    context.font = '30px monospace';
     context.fillStyle = '#e6f4ff';
-    lines.forEach((line, index) => context.fillText(line, 28, 48 + index * 42, 960));
+    lines.forEach((line, index) => context.fillText(line, 28, 48 + index * 39, 960));
     texture.needsUpdate = true;
   };
   return hud;
 }
 
-function readControllers() {
+function readControllers(deltaSeconds) {
   const session = renderer.xr.getSession();
   if (!session) return [];
-
-  const lines = [
-    'QUEST INPUT TEST',
-    'Right stick: roll / pitch',
-    'Left stick: yaw / collective',
-    'A/X: reset aircraft  B/Y: toggle help',
-  ];
   const sources = [...session.inputSources].filter((source) => source.gamepad);
+  const state = [];
+  const lines = menuOpen
+    ? ['MODEL SELECT', 'Use left stick up/down; trigger to load', 'Grip: close menu']
+    : [
+      'QUEST INPUT TEST',
+      'Right stick: roll / pitch',
+      'Left stick: yaw / collective',
+      'A/X: reset  B: help  Y: grid',
+      'Grip: model menu (open/close)',
+    ];
 
   if (sources.length === 0) {
     lines.push('No gamepad input sources detected');
-    xrHud.userData.draw(lines);
+    drawHud(lines);
     return [];
   }
 
-  const state = [];
+  let leftStickY = 0;
   for (const source of sources) {
     const hand = source.handedness || 'unknown';
     const gamepad = source.gamepad;
     const axes = gamepad.axes;
-    // xr-standard commonly places the thumbstick on axes 2/3 when the
-    // touchpad axes are also represented; controllers with two axes use 0/1.
     const axisStart = axes.length >= 4 ? axes.length - 2 : 0;
     const stickX = axes[axisStart] ?? 0;
     const stickY = axes[axisStart + 1] ?? 0;
     const buttons = gamepad.buttons;
+    const previous = previousButtons.get(hand) || {};
+    const pressed = (index) => Boolean(buttons[index]?.pressed);
+    const rising = (index) => pressed(index) && !previous[index];
     const buttonText = buttons.map((button, index) => {
       const flags = `${button.pressed ? 'P' : '-'}${button.touched ? 'T' : '-'}`;
-      return `${index}:${flags}`;
+      return `${index}:${flags}=${(button.value ?? 0).toFixed(2)}`;
     }).join(' ');
 
     lines.push(`${hand}: ${gamepad.mapping || 'unmapped'} stick ${stickX.toFixed(2)}, ${stickY.toFixed(2)}`);
-    lines.push(`buttons P=pressed T=touch: ${buttonText || '(none)'}`);
-    state.push({ hand, stickX: deadZone(stickX), stickY: deadZone(stickY) });
+    lines.push(`buttons P/T=value: ${buttonText || '(none)'}`);
+    state.push({
+      hand,
+      stickX: deadZone(stickX),
+      stickY: deadZone(stickY),
+      trigger: buttons[0]?.value ?? 0,
+      grip: buttons[1]?.value ?? 0,
+    });
+    if (hand === 'left') leftStickY = deadZone(stickY);
 
-    const faceButton = buttons[4]; // A on right / X on left in observed xr-standard mapping.
-    const helpButton = buttons[5]; // B on right / Y on left in observed xr-standard mapping.
-    const previous = previousButtons.get(hand) || { reset: false, help: false };
-    const resetPressed = Boolean(faceButton?.pressed);
-    const helpPressed = Boolean(helpButton?.pressed);
-    if (resetPressed && !previous.reset) resetAircraft();
-    if (helpPressed && !previous.help) {
-      helpVisible = !helpVisible;
-      xrHud.visible = helpVisible;
+    if (rising(4)) resetAircraft(); // A / X
+    if (hand === 'right' && rising(5)) toggleHelp(); // B
+    if (hand === 'left' && rising(5)) setGrid(!grid.visible); // Y
+    if (rising(1)) {
+      menuOpen = !menuOpen;
+      if (menuOpen) {
+        menuSelection = MODEL_FILES.indexOf(currentModelFile);
+        helpVisible = true;
+      }
     }
-    previousButtons.set(hand, { reset: resetPressed, help: helpPressed });
+
+    if (menuOpen && rising(0)) {
+      loadModel(MODEL_FILES[menuSelection]);
+      menuOpen = false;
+    }
+    previousButtons.set(hand, Object.fromEntries(buttons.map((button, index) => [index, Boolean(button.pressed)])));
   }
 
-  lines.push('P=pressed; T=capacitive touch. B/Y toggles this help.');
-  xrHud.userData.draw(lines.slice(0, 10));
+  if (menuOpen && Math.abs(leftStickY) > 0.55) {
+    const now = performance.now();
+    if (now - lastMenuNavigation > 260) {
+      menuSelection = (menuSelection + (leftStickY < 0 ? 1 : -1) + MODEL_FILES.length) % MODEL_FILES.length;
+      lastMenuNavigation = now;
+    }
+  }
+  drawHud(lines);
   return state;
+}
+
+function drawHud(lines) {
+  if (menuOpen) {
+    lines.push('');
+    MODEL_FILES.forEach((file, index) => {
+      lines.push(`${index === menuSelection ? '>' : ' '} ${file}${file === currentModelFile ? '  (loaded)' : ''}`);
+    });
+    if (modelStatus) lines.push(modelStatus);
+  } else {
+    lines.push('P=pressed T=capacitive touch; value=analog amount');
+    lines.push('Grip opens model list; B toggles help; Y toggles grid');
+  }
+  xrHud.userData.draw(lines.slice(0, 18));
+}
+
+function toggleHelp() {
+  helpVisible = !helpVisible;
+  if (!menuOpen) xrHud.visible = helpVisible;
 }
 
 function deadZone(value, threshold = 0.12) {
@@ -326,7 +401,8 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const deltaSeconds = clock.getDelta();
   if (renderer.xr.isPresenting) {
-    updateAircraftControls(readControllers(), deltaSeconds);
+    const controllerState = readControllers(deltaSeconds);
+    if (!menuOpen) updateAircraftControls(controllerState, deltaSeconds);
   } else {
     controls.update();
   }

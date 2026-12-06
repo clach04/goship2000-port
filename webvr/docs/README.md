@@ -4,35 +4,15 @@
 
 Create a stereoscopic native-3D WebXR flight experience for Meta Quest 1.
 
-V1 will render GPU geometry in WebGL2 rather than reproduce the existing CPU-rendered 320×200 presentation. It will deliberately use a simpler visual style:
+V1 uses GPU geometry in WebGL2 rather than reproducing the existing CPU-rendered 320×200 presentation. The initial visual direction is solid or lightly shaded geometry, no cockpit or textures, a small vector HUD, and headset tracking that does not steer the aircraft simulation.
 
-- solid-color or lightly shaded 3D geometry
-- no surface textures
-- no cockpit model
-- no legacy pixel-frame presentation
-- a small vector-style stereo HUD
-- WebXR head tracking without making headset look control the aircraft simulation
+The Go-side flight simulation remains authoritative. The browser/Quest side owns the XR session, headset poses, per-eye cameras, input, GPU resources, meshes, and presentation state.
 
-The Go-side flight simulation should remain authoritative. The browser/Quest side owns the XR session, headset poses, per-eye cameras, input, GPU resources, meshes, and presentation state.
+## Technology and assets
 
-## Technology direction
+Use Three.js for the initial prototype: WebGL2, WebXR immersive sessions, GLB loading, simple materials, and desktop testing before Quest. WebGPU is not a V1 target; vanilla WebGL2 remains a fallback if Three.js proves unsuitable.
 
-Use Three.js for the initial WebXR prototype:
-
-- WebGL2 rendering
-- WebXR immersive-session support
-- GLB loading
-- simple solid materials
-- instanced or individually positioned models
-- desktop browser testing before Quest deployment
-
-Vanilla WebGL2 remains an option if Three.js proves unsuitable for Quest 1 performance or compatibility.
-
-WebGPU is not a target for V1.
-
-## Asset pipeline
-
-V1 should consume an offline-exported asset package, not the original DAT/CAT installation or `.g2pak` runtime files.
+V1 consumes offline-prepared assets, not original DAT/CAT installations or `.g2pak` runtime files:
 
 ```text
 original game installation
@@ -42,100 +22,40 @@ original game installation
   -> WebXR browser loads assets once
 ```
 
-The prepared world bundle already exports model geometry as GLB. It also contains source primitive and model metadata that is more detailed than an ordinary GLB material. V1 initially needs the vertex and triangle geometry, plus its own simple model colors.
-
 ## Runtime data flow
-
-The browser should receive compact presentation updates:
 
 ```text
 Go simulation -> presentation state -> JavaScript -> Three.js GPU scene
 ```
 
-Each frame may include:
-
-- player and camera pose
-- aircraft or vehicle model ID
-- world position and orientation
-- entity/team status
-- animation state
-- projectile and effect state
-- HUD values
-
-The browser should not receive or rasterize a final desktop frame.
+Updates may include player/camera pose, model ID, entity transforms/status, animation, effects, and HUD values. The browser should not receive or rasterize a final desktop frame.
 
 ## Current Quest 1 progress
 
-The Apache GLB viewer has passed an immersive WebXR test in the built-in Meta Quest browser:
+The GLB viewer works in the built-in Meta Quest Browser: immersive entry, headset tracking, thumbstick aircraft test controls, and a head-locked help view are confirmed. The model is placed ahead of the starting viewpoint and normalized for viewing; scale is not yet a real-world claim.
 
-- the desktop browser renders the normalized Apache model and diagnostics
-- Enter VR starts an immersive session
-- headset view changes when the user turns
-- the aircraft is visible ahead of the starting viewpoint
-- Quest thumbstick controls affect the displayed aircraft in the local viewer prototype
-- the in-VR HUD reports gamepad button `pressed` and `touched` states where the browser provides them
-- the A/X face buttons reset the aircraft and B/Y toggle the help HUD
-- the Meta/Oculus and left Menu system buttons were not exposed as usable gamepad controls in the tested Quest Browser session
-- grip buttons reported `touched` only while pressed in the tested setup
+The viewer now supports a static model list: `009.glb` (default), `058.glb`, `059.glb`, `122.glb`, `123.glb`, `138.glb`, and `139.glb`. Desktop users choose from a dropdown. In VR, grip opens/closes a head-locked model menu, the left thumbstick changes the selection, and a trigger loads it. This avoids requiring visible hands or a controller ray in this initial menu.
 
-Browser compatibility is based on testing, not assumed:
+Controller controls remain local viewer tests:
 
-- **Meta Quest Browser:** immersive entry, head tracking, and controller thumbstick input confirmed
-- **Firefox Reality 2020 build:** page reached, but GLB loading appeared stuck
-- **Wolvic:** tested by the project owner; currently considered unsuitable for this prototype, with no further investigation planned unless a specific reproducible issue emerges
+- Right thumbstick: roll/pitch; left thumbstick: yaw/vertical movement
+- A/X: reset pose
+- B on right: toggle help view; Y on left: toggle grid
+- Grip/squeeze: toggle model menu; trigger: select current model
+- Analog thumbsticks, triggers, and grip buttons provide analog/variable input; the HUD reports values and pressed/touched state
+- Meta/Oculus and left Menu system buttons were not exposed as app controls in the tested Quest Browser
+- Grip touch was reported only during press in the tested setup
 
-## First milestone
-
-1. Export or copy a single prepared GLB.
-2. Load it in a desktop Three.js scene.
-3. Establish native-to-WebXR coordinate and scale conversion.
-4. Enter an immersive WebXR session on Quest 1. **Confirmed in the Meta Quest Browser.**
-5. Verify that the model has recognizable size and orientation in both eyes.
-6. Add a few live position updates.
-7. Add Quest controller input and a vector HUD. **Basic local viewer controls and a toggleable help HUD are working.**
+Browser observations: Meta Quest Browser successfully entered XR and loaded the model. Firefox Reality 2020 appeared stuck loading GLB. Wolvic was tested and is currently considered unsuitable for this prototype. These are observed results, not universal browser compatibility claims.
 
 ## Next milestone
 
-Connect the tested controller input to a compact browser-to-Go presentation/control message protocol. Keep Go authoritative for flight state, collision, weapons, and poses. Headset tracking remains a view-only input; it should not steer the aircraft simulation.
+Connect tested controller input to a compact browser-to-Go presentation/control protocol. Go remains authoritative for flight state, collision, weapons, and poses. Headset tracking remains view-only.
 
-## Quest 1 constraints
+## Quest 1 constraints and visual scope
 
-Keep the first prototype conservative:
-
-- low-poly exported models
-- one or few draw calls per model family
-- retained GPU buffers
-- instancing where appropriate
-- solid shaders
-- no PBR
-- no dynamic shadow maps initially
-- no texture sampling in core V1
-- no full-screen post-processing
-- no textures or cockpit geometry
-
-Geometry and scale should be verified on-device rather than assumed from desktop rendering.
-
-## Visual scope
-
-V1 may use:
-
-- flat-shaded polygons
-- solid face or vertex colors
-- basic directional lighting
-- clear silhouette and team colors
-- simple fog or atmospheric bands
-- line/point effects
-- vector HUD elements
-
-V1 should not initially attempt:
-
-- legacy checkerboard field behavior
-- source-specific terrain occlusion rules
-- cockpit instrumentation
-- texture atlases
-- original pixel-perfect presentation
-- PBR materials
+Prefer low-poly geometry, few draw calls, retained GPU buffers, instancing, solid shaders, and no PBR, dynamic shadows, texture sampling, or post-processing initially. Candidate visuals include flat-shaded polygons, solid/vertex colors, basic lighting, silhouette/team colors, simple fog, line/point effects, and vector HUD. Defer legacy checkerboard behavior, terrain occlusion rules, cockpit instruments, texture atlases, and pixel-perfect reproduction.
 
 ## Future desktop use
 
-Keep the renderer behind a scene-description interface. That should allow a later native desktop/OpenXR backend to consume the same poses and exported meshes without rewriting the simulation or browser prototype.
+Keep the renderer behind a scene-description interface so a later native desktop/OpenXR backend can consume the same poses and exported meshes without rewriting simulation or browser prototype.

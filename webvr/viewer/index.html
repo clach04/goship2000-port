@@ -30,8 +30,9 @@
         right: 12px;
         display: flex;
         gap: 6px;
+        align-items: center;
       }
-      #tools button, #xr-button {
+      #tools button, #tools select, #xr-button {
         border: 1px solid #7699ad;
         border-radius: 6px;
         padding: 8px 10px;
@@ -41,12 +42,15 @@
         cursor: pointer;
       }
       #tools button[aria-pressed="true"] { background: #28516a; }
+      #model-select { max-width: 150px; }
       #xr-button { position: fixed; z-index: 11; right: 12px; bottom: 12px; }
     </style>
   </head>
   <body>
     <div id="panel">Loading Apache model 009.glb…</div>
-    <div id="tools" aria-label="Viewer diagnostics">
+    <div id="tools" aria-label="Viewer diagnostics and model selection">
+      <label for="model-select">Model</label>
+      <select id="model-select" aria-label="Load model"></select>
       <button type="button" data-toggle="normals" aria-pressed="false">Normals</button>
       <button type="button" data-toggle="wireframe" aria-pressed="false">Wireframe</button>
       <button type="button" data-toggle="grid" aria-pressed="true">Grid</button>
