@@ -209,7 +209,7 @@ function applyAppearance(object, appearance) {
     color.setRGB(...[r6, g6, b6].map((v) => ((v << 2) | (v >> 4)) / 255), THREE.SRGBColorSpace);
     return color;
   });
-  const frontMaterials = palette.map((color) => new THREE.MeshBasicMaterial({ color, wireframe }));
+  const frontMaterials = palette.map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, wireframe }));
   const doubleMaterials = palette.map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, wireframe }));
   const diagnostic = makeDiagnosticMaterial();
   const materials = [...frontMaterials, ...doubleMaterials, diagnostic];
