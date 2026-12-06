@@ -1,7 +1,6 @@
 .idea/
 
-# Private WebXR appearance/palette and prepared model runtime data.
-# The viewer can discover these locally, but they must never enter Git.
+# Private WebXR runtime data and prepared assets.
 /webvr/viewer/local/
 /webvr/viewer/*.glb
 /webvr/viewer/*.appearance.json
