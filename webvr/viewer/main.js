@@ -43,12 +43,16 @@ let currentModelFile = '009.glb';
 let diagnosticNormals = false;
 let wireframe = false;
 let helpVisible = true;
+let helpBeforeMenu = true;
 let menuOpen = false;
 let menuSelection = 0;
 let modelStatus = 'Loading 009.glb…';
 let lastMenuNavigation = 0;
 let loadRequestId = 0;
 let modelLoading = false;
+let fps = 0;
+let fpsFrameCount = 0;
+let fpsWindowStart = performance.now();
 const previousButtons = new Map();
 
 const xrHud = createXrHud();
@@ -71,9 +75,13 @@ document.body.appendChild(xrButton);
 renderer.xr.addEventListener('sessionstart', () => {
   resetAircraft();
   helpVisible = true;
+  helpBeforeMenu = true;
   menuOpen = false;
   xrHud.visible = true;
   previousButtons.clear();
+  fps = 0;
+  fpsFrameCount = 0;
+  fpsWindowStart = performance.now();
 });
 renderer.xr.addEventListener('sessionend', () => {
   root.position.set(0, 0, 0);
@@ -153,11 +161,7 @@ function loadModel(file) {
       const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
       modelStatus = `Loaded ${file} — source ${formatDimensions(sourceSize)}, viewer ${formatDimensions(size)}`;
       panel.textContent = formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale);
-      if (renderer.xr.isPresenting) {
-        menuOpen = false;
-        helpVisible = true;
-        xrHud.visible = true;
-      }
+      if (renderer.xr.isPresenting) closeModelMenu();
     },
     (event) => {
       if (requestId !== loadRequestId) return;
@@ -297,13 +301,23 @@ function createXrHud() {
   return hud;
 }
 
+function updateFps(now) {
+  fpsFrameCount += 1;
+  const elapsed = now - fpsWindowStart;
+  if (elapsed >= 500) {
+    fps = Math.round(fpsFrameCount * 1000 / elapsed);
+    fpsFrameCount = 0;
+    fpsWindowStart = now;
+  }
+}
+
 function readControllers() {
   const session = renderer.xr.getSession();
   if (!session) return [];
   const sources = [...session.inputSources].filter((source) => source.gamepad);
   const state = [];
   const lines = menuOpen
-    ? ['MODEL SELECT', 'Left stick: choose; trigger: load', 'Grip: close menu']
+    ? ['MODEL SELECT', 'Left stick: up/down to choose; trigger: load', 'Grip: close menu']
     : [
       'QUEST INPUT TEST',
       'Right stick: roll / pitch',
@@ -350,16 +364,15 @@ function readControllers() {
     if (hand === 'right' && rising(5)) toggleHelp(); // B
     if (hand === 'left' && rising(5)) setGrid(!grid.visible); // Y
     if (rising(1)) {
-      menuOpen = !menuOpen;
       if (menuOpen) {
-        menuSelection = Math.max(0, MODEL_FILES.indexOf(currentModelFile));
-        helpVisible = true;
+        closeModelMenu();
+      } else {
+        openModelMenu();
       }
     }
 
     if (menuOpen && !modelLoading && rising(0)) {
-      // Keep the menu open while loading so progress and any failure are visible
-      // in-headset. A successful load closes the menu in loadModel's callback.
+      // Keep the menu visible while loading so progress and failures can be read.
       loadModel(MODEL_FILES[menuSelection]);
     }
     previousButtons.set(hand, Object.fromEntries(buttons.map((button, index) => [index, Boolean(button.pressed)])));
@@ -368,7 +381,8 @@ function readControllers() {
   if (menuOpen && Math.abs(leftStickY) > 0.55) {
     const now = performance.now();
     if (now - lastMenuNavigation > 260) {
-      menuSelection = (menuSelection + (leftStickY < 0 ? 1 : -1) + MODEL_FILES.length) % MODEL_FILES.length;
+      // Gamepad Y is negative when pushed up. Up moves toward earlier entries.
+      menuSelection = (menuSelection + (leftStickY < 0 ? -1 : 1) + MODEL_FILES.length) % MODEL_FILES.length;
       lastMenuNavigation = now;
     }
   }
@@ -389,7 +403,21 @@ function drawHud(lines) {
     lines.push('P=pressed T=capacitive touch; value=analog amount');
     lines.push('Grip opens list; B toggles help; Y toggles grid');
   }
+  lines.push(`Render loop: ${fps} FPS`);
   xrHud.userData.draw(lines.slice(0, 18));
+}
+
+function openModelMenu() {
+  helpBeforeMenu = helpVisible;
+  menuOpen = true;
+  menuSelection = Math.max(0, MODEL_FILES.indexOf(currentModelFile));
+  xrHud.visible = true;
+}
+
+function closeModelMenu() {
+  menuOpen = false;
+  helpVisible = helpBeforeMenu;
+  xrHud.visible = helpVisible;
 }
 
 function toggleHelp() {
@@ -427,7 +455,9 @@ window.addEventListener('resize', () => {
 });
 
 const clock = new THREE.Clock();
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop((timestamp) => {
+  const now = Number.isFinite(timestamp) ? timestamp : performance.now();
+  updateFps(now);
   const deltaSeconds = clock.getDelta();
   if (renderer.xr.isPresenting) {
     const controllerState = readControllers();
