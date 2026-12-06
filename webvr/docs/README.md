@@ -12,4 +12,3 @@ Each generated palette file now combines its RGB6 table with the model mapping t
 
 1. Regenerate local files with `--force` and copy prepared GLBs into the viewer folder.
 2. Verify colors on desktop and Quest across each model and available palette.
-3. Keep source and derived data private and untracked; confirm that `009.appearance.json` is removed locally before commit.
