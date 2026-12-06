@@ -47,6 +47,8 @@ let menuOpen = false;
 let menuSelection = 0;
 let modelStatus = 'Loading 009.glb…';
 let lastMenuNavigation = 0;
+let loadRequestId = 0;
+let modelLoading = false;
 const previousButtons = new Map();
 
 const xrHud = createXrHud();
@@ -86,13 +88,22 @@ loadModel(currentModelFile);
 
 function loadModel(file) {
   if (!MODEL_FILES.includes(file)) return;
-  currentModelFile = file;
-  modelSelect.value = file;
+  const requestId = ++loadRequestId;
+  modelLoading = true;
+  menuSelection = MODEL_FILES.indexOf(file);
   modelStatus = `Loading ${file}…`;
+  modelSelect.value = file;
+  panel.textContent = modelStatus;
+
   loader.load(
     `./${file}`,
     (gltf) => {
       const nextModel = gltf.scene;
+      if (requestId !== loadRequestId) {
+        disposeObject(nextModel);
+        return;
+      }
+
       nextModel.updateWorldMatrix(true, true);
       const sourceBox = new THREE.Box3().setFromObject(nextModel);
       const sourceSize = sourceBox.getSize(new THREE.Vector3());
@@ -100,7 +111,9 @@ function loadModel(file) {
       const sourceMaxDimension = Math.max(sourceSize.x, sourceSize.y, sourceSize.z);
 
       if (!Number.isFinite(sourceMaxDimension) || sourceMaxDimension <= 0) {
+        modelLoading = false;
         modelStatus = `${file} has no visible-size geometry`;
+        panel.textContent = modelStatus;
         disposeObject(nextModel);
         return;
       }
@@ -132,20 +145,33 @@ function loadModel(file) {
         disposeObject(model);
       }
       model = nextModel;
+      currentModelFile = file;
+      modelLoading = false;
       root.add(model);
       updateMaterials();
 
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      modelStatus = `${file}: source ${formatDimensions(sourceSize)}; viewer ${formatDimensions(size)}; scale ${displayScale.toPrecision(4)}×`;
+      const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+      modelStatus = `Loaded ${file} — source ${formatDimensions(sourceSize)}, viewer ${formatDimensions(size)}`;
       panel.textContent = formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale);
+      if (renderer.xr.isPresenting) {
+        menuOpen = false;
+        helpVisible = true;
+        xrHud.visible = true;
+      }
     },
     (event) => {
-      if (event.total) modelStatus = `Loading ${file}… ${Math.round(event.loaded / event.total * 100)}%`;
+      if (requestId !== loadRequestId) return;
+      if (event.total) {
+        modelStatus = `Loading ${file}… ${Math.round(event.loaded / event.total * 100)}%`;
+        panel.textContent = modelStatus;
+      }
     },
     (error) => {
+      if (requestId !== loadRequestId) return;
+      modelLoading = false;
       modelStatus = `Could not load ${file}: ${error.message || error}`;
-      panel.textContent = `${modelStatus}\nSee webvr/viewer/README.md`;
+      panel.textContent = `${modelStatus}\nPrevious model remains loaded.`;
+      modelSelect.value = currentModelFile;
     },
   );
 }
@@ -271,13 +297,13 @@ function createXrHud() {
   return hud;
 }
 
-function readControllers(deltaSeconds) {
+function readControllers() {
   const session = renderer.xr.getSession();
   if (!session) return [];
   const sources = [...session.inputSources].filter((source) => source.gamepad);
   const state = [];
   const lines = menuOpen
-    ? ['MODEL SELECT', 'Use left stick up/down; trigger to load', 'Grip: close menu']
+    ? ['MODEL SELECT', 'Left stick: choose; trigger: load', 'Grip: close menu']
     : [
       'QUEST INPUT TEST',
       'Right stick: roll / pitch',
@@ -326,14 +352,15 @@ function readControllers(deltaSeconds) {
     if (rising(1)) {
       menuOpen = !menuOpen;
       if (menuOpen) {
-        menuSelection = MODEL_FILES.indexOf(currentModelFile);
+        menuSelection = Math.max(0, MODEL_FILES.indexOf(currentModelFile));
         helpVisible = true;
       }
     }
 
-    if (menuOpen && rising(0)) {
+    if (menuOpen && !modelLoading && rising(0)) {
+      // Keep the menu open while loading so progress and any failure are visible
+      // in-headset. A successful load closes the menu in loadModel's callback.
       loadModel(MODEL_FILES[menuSelection]);
-      menuOpen = false;
     }
     previousButtons.set(hand, Object.fromEntries(buttons.map((button, index) => [index, Boolean(button.pressed)])));
   }
@@ -355,10 +382,12 @@ function drawHud(lines) {
     MODEL_FILES.forEach((file, index) => {
       lines.push(`${index === menuSelection ? '>' : ' '} ${file}${file === currentModelFile ? '  (loaded)' : ''}`);
     });
-    if (modelStatus) lines.push(modelStatus);
+    lines.push(modelStatus);
   } else {
+    lines.push(`Current model: ${currentModelFile}`);
+    if (modelLoading || modelStatus.startsWith('Could not')) lines.push(modelStatus);
     lines.push('P=pressed T=capacitive touch; value=analog amount');
-    lines.push('Grip opens model list; B toggles help; Y toggles grid');
+    lines.push('Grip opens list; B toggles help; Y toggles grid');
   }
   xrHud.userData.draw(lines.slice(0, 18));
 }
@@ -401,7 +430,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const deltaSeconds = clock.getDelta();
   if (renderer.xr.isPresenting) {
-    const controllerState = readControllers(deltaSeconds);
+    const controllerState = readControllers();
     if (!menuOpen) updateAircraftControls(controllerState, deltaSeconds);
   } else {
     controls.update();
