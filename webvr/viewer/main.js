@@ -39,7 +39,7 @@ scene.add(root);
 let model = null;
 let diagnosticNormals = false;
 let wireframe = false;
-let xrStatus = 'Enter VR to read controllers';
+let helpVisible = true;
 const previousButtons = new Map();
 
 const xrHud = createXrHud();
@@ -53,9 +53,9 @@ document.body.appendChild(xrButton);
 renderer.xr.addEventListener('sessionstart', () => {
   // The viewer's origin is the user's head position. Move the test model ahead
   // so the first view is not inside the aircraft geometry.
-  root.position.set(0, 0, -6);
-  root.rotation.set(0, 0, 0);
-  xrHud.visible = true;
+  resetAircraft();
+  helpVisible = true;
+  xrHud.visible = helpVisible;
   previousButtons.clear();
 });
 renderer.xr.addEventListener('sessionend', () => {
@@ -241,13 +241,17 @@ function readControllers() {
   const session = renderer.xr.getSession();
   if (!session) return [];
 
-  const lines = ['QUEST INPUT TEST', 'Right stick: roll / pitch', 'Left stick: yaw / collective', 'A/X: reset aircraft  B/Y: grid'];
+  const lines = [
+    'QUEST INPUT TEST',
+    'Right stick: roll / pitch',
+    'Left stick: yaw / collective',
+    'A/X: reset aircraft  B/Y: toggle help',
+  ];
   const sources = [...session.inputSources].filter((source) => source.gamepad);
 
   if (sources.length === 0) {
     lines.push('No gamepad input sources detected');
     xrHud.userData.draw(lines);
-    xrStatus = 'Waiting for Quest controllers';
     return [];
   }
 
@@ -268,22 +272,24 @@ function readControllers() {
     }).join(' ');
 
     lines.push(`${hand}: ${gamepad.mapping || 'unmapped'} stick ${stickX.toFixed(2)}, ${stickY.toFixed(2)}`);
-    lines.push(`buttons P=pressed T=thumb-touch: ${buttonText || '(none)'}`);
-    state.push({ hand, stickX: deadZone(stickX), stickY: deadZone(stickY), buttons });
+    lines.push(`buttons P=pressed T=touch: ${buttonText || '(none)'}`);
+    state.push({ hand, stickX: deadZone(stickX), stickY: deadZone(stickY) });
 
-    const faceButton = buttons[4]; // A on right / X on left for xr-standard.
-    const toggleButton = buttons[5]; // B on right / Y on left for xr-standard.
-    const previous = previousButtons.get(hand) || { reset: false, grid: false };
+    const faceButton = buttons[4]; // A on right / X on left in observed xr-standard mapping.
+    const helpButton = buttons[5]; // B on right / Y on left in observed xr-standard mapping.
+    const previous = previousButtons.get(hand) || { reset: false, help: false };
     const resetPressed = Boolean(faceButton?.pressed);
-    const gridPressed = Boolean(toggleButton?.pressed);
+    const helpPressed = Boolean(helpButton?.pressed);
     if (resetPressed && !previous.reset) resetAircraft();
-    if (gridPressed && !previous.grid) setGrid(!grid.visible);
-    previousButtons.set(hand, { reset: resetPressed, grid: gridPressed });
+    if (helpPressed && !previous.help) {
+      helpVisible = !helpVisible;
+      xrHud.visible = helpVisible;
+    }
+    previousButtons.set(hand, { reset: resetPressed, help: helpPressed });
   }
 
-  lines.push('T means capacitive touch; P means actively pressed.');
+  lines.push('P=pressed; T=capacitive touch. B/Y toggles this help.');
   xrHud.userData.draw(lines.slice(0, 10));
-  xrStatus = `${sources.length} controller(s); thumb touch is reported per button`;
   return state;
 }
 

@@ -27,26 +27,29 @@ The viewer reports the source bounding-box dimensions and normalizes the model t
 
 ## Quest 1 test status
 
-Immersive WebXR is confirmed working in the built-in Meta Quest Browser: Enter VR starts a session, the Apache is visible, and turning the headset changes the view. Quest controller input is now polled through each WebXR input source's gamepad. The current controls are a local viewer prototype only; they do not control or update GoShip simulation state.
+Immersive WebXR is confirmed working in the built-in Meta Quest Browser: Enter VR starts a session, the Apache is visible, turning the headset changes the view, and thumbstick aircraft test controls work. The controls affect only the local viewer model; they are not connected to GoShip simulation state.
 
 ## Quest controller test controls
 
-The aircraft is placed six normalized viewer units ahead when entering VR, rather than at the headset origin. The in-VR HUD reports controller hand, mapping, thumbstick axes, and each button's state. `T` means `GamepadButton.touched` (capacitive contact); `P` means actively pressed. This allows checking whether the Quest Touch controller reports a resting thumb on a control separately from a press.
+The aircraft is placed six normalized viewer units ahead when entering VR, rather than at the headset origin. The in-VR help HUD reports controller hand, mapping, thumbstick axes, and each available gamepad button state. `T` means `GamepadButton.touched` (capacitive contact); `P` means actively pressed.
 
 - Right thumbstick: roll and pitch the displayed aircraft
 - Left thumbstick: yaw and move vertically (collective test)
 - A/X: reset the displayed aircraft pose
-- B/Y: toggle the grid
-- Triggers and grips: reported in the HUD; not yet assigned an action
+- B/Y: toggle the in-VR help HUD on and off
+- Triggers and grips: reported in the HUD; not otherwise assigned
 - Headset: view only; it does not steer the aircraft
+- Meta/Oculus and left Menu system buttons: not reported as usable gamepad controls in the tested Meta Quest Browser session; these appear system-reserved
 
-The input code uses the WebXR gamepad `xr-standard` layout when available and exposes raw button/axis values in the HUD so browser/controller differences can be seen during testing. The viewer's normalized model scale and aircraft movement are diagnostics, not a confirmed real-world scale or flight model. Go remains the intended authority for actual simulation state.
+Test observation: grip buttons report touched at the same time as pressed, without a separate resting-thumb touch state. This is recorded as observed behavior on the tested Quest/browser combination, not a WebXR guarantee.
+
+The controller state is read from WebXR input sources and gamepads. The HUD uses the browser-provided mapping and raw button/axis values; physical controller capabilities and indices can vary by browser. Aircraft movement and normalized model scale are diagnostics, not a confirmed real-world scale or flight model. Go remains the intended authority for actual simulation state.
 
 ## Browser notes
 
-- **Meta Quest Browser:** recommended current test target; immersive session entry and headset tracking are confirmed
-- **Firefox Reality:** a 2020 build reached the page but appeared to get stuck loading `009.glb`; this observation is not a general compatibility conclusion
-- **Wolvic:** pending test. Check HTTPS/WebXR support, GLB loading, Three.js module imports, and controller gamepad/touch state
+- **Meta Quest Browser:** recommended current test target; immersive session entry, head tracking, and thumbstick controls are confirmed
+- **Firefox Reality:** a 2020 build reached the page but appeared to get stuck loading `009.glb`; not a current supported target
+- **Wolvic:** tested by the project owner and currently appears to be a lost cause for this prototype. Further debugging is not planned unless new evidence or a specific reproducible failure points to a fix
 
 ## Desktop controls
 

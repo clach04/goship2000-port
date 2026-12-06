@@ -71,15 +71,18 @@ The Apache GLB viewer has passed an immersive WebXR test in the built-in Meta Qu
 - the desktop browser renders the normalized Apache model and diagnostics
 - Enter VR starts an immersive session
 - headset view changes when the user turns
-- the aircraft is visible at the WebXR origin
-- the first viewer has no Quest controller controls
-- the model currently appears in the center of the starting view rather than at a separately positioned formation distance
+- the aircraft is visible ahead of the starting viewpoint
+- Quest thumbstick controls affect the displayed aircraft in the local viewer prototype
+- the in-VR HUD reports gamepad button `pressed` and `touched` states where the browser provides them
+- the A/X face buttons reset the aircraft and B/Y toggle the help HUD
+- the Meta/Oculus and left Menu system buttons were not exposed as usable gamepad controls in the tested Quest Browser session
+- grip buttons reported `touched` only while pressed in the tested setup
 
-The working browser should remain the primary Quest 1 test target. Browser compatibility should be recorded rather than assumed:
+Browser compatibility is based on testing, not assumed:
 
-- **Meta Quest Browser:** immersive entry and head tracking confirmed
-- **Firefox Reality 2020 build:** loads the page but appears to get stuck loading the GLB; no compatibility conclusion beyond this observed failure
-- **Wolvic:** not yet tested; recheck the GLB loader, WebXR session entry, and Quest controller API support
+- **Meta Quest Browser:** immersive entry, head tracking, and controller thumbstick input confirmed
+- **Firefox Reality 2020 build:** page reached, but GLB loading appeared stuck
+- **Wolvic:** tested by the project owner; currently considered unsuitable for this prototype, with no further investigation planned unless a specific reproducible issue emerges
 
 ## First milestone
 
@@ -89,20 +92,11 @@ The working browser should remain the primary Quest 1 test target. Browser compa
 4. Enter an immersive WebXR session on Quest 1. **Confirmed in the Meta Quest Browser.**
 5. Verify that the model has recognizable size and orientation in both eyes.
 6. Add a few live position updates.
-7. Add Quest controller input and a vector HUD.
+7. Add Quest controller input and a vector HUD. **Basic local viewer controls and a toggleable help HUD are working.**
 
-## Next milestone: controller input
+## Next milestone
 
-The next implementation should add a Quest controller test before flight-simulation integration:
-
-1. Place the aircraft in a comfortable position ahead of the player instead of directly at the starting origin.
-2. Enumerate connected Quest controller sources and button/axis state.
-3. Display a minimal controller-state readout or HUD in VR.
-4. Prototype aircraft pitch, roll, yaw, throttle, fire, and camera/reset actions as viewer-side test state.
-5. Map the tested inputs to a compact browser-to-Go simulation message protocol.
-6. Keep Go responsible for flight state, collision, weapons, and authoritative poses.
-
-This keeps headset tracking separate from aircraft control. Initially, turning the headset should change the XR view only; controller/thumbstick input should control the prototype aircraft or test camera.
+Connect the tested controller input to a compact browser-to-Go presentation/control message protocol. Keep Go authoritative for flight state, collision, weapons, and poses. Headset tracking remains a view-only input; it should not steer the aircraft simulation.
 
 ## Quest 1 constraints
 
