@@ -105,7 +105,7 @@ function loadModel(file) {
 
   loader.load(
     `./${file}`,
-    (gltf) => {
+    async (gltf) => {
       const nextModel = gltf.scene;
       if (requestId !== loadRequestId) {
         disposeObject(nextModel);
@@ -117,7 +117,6 @@ function loadModel(file) {
       const sourceSize = sourceBox.getSize(new THREE.Vector3());
       const sourceCenter = sourceBox.getCenter(new THREE.Vector3());
       const sourceMaxDimension = Math.max(sourceSize.x, sourceSize.y, sourceSize.z);
-
       if (!Number.isFinite(sourceMaxDimension) || sourceMaxDimension <= 0) {
         modelLoading = false;
         modelStatus = `${file} has no visible-size geometry`;
@@ -137,17 +136,32 @@ function loadModel(file) {
         if (!node.isMesh) return;
         node.frustumCulled = true;
         if (!node.geometry.attributes.normal) node.geometry.computeVertexNormals();
-        const originals = Array.isArray(node.material) ? node.material : [node.material];
-        node.userData.viewerBaseMaterials = originals.map(() => makeDiagnosticMaterial());
-        node.userData.viewerNormalMaterials = originals.map(() => new THREE.MeshNormalMaterial({
-          side: THREE.DoubleSide,
-          wireframe,
-        }));
-        node.material = originals.length === 1
-          ? node.userData.viewerBaseMaterials[0]
-          : node.userData.viewerBaseMaterials;
+        const base = makeDiagnosticMaterial();
+        node.userData.viewerBaseMaterials = [base];
+        node.userData.viewerNormalMaterials = [makeNormalMaterial()];
+        node.material = base;
       });
 
+      let appearanceMessage = '';
+      if (file === '009.glb') {
+        try {
+          const response = await fetch('./009.appearance.json');
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const appearance = await response.json();
+          if (requestId !== loadRequestId) {
+            disposeObject(nextModel);
+            return;
+          }
+          appearanceMessage = applyAppearance(nextModel, appearance);
+        } catch (error) {
+          appearanceMessage = `; appearance fallback: ${error.message || error}`;
+        }
+      }
+
+      if (requestId !== loadRequestId) {
+        disposeObject(nextModel);
+        return;
+      }
       if (model) {
         root.remove(model);
         disposeObject(model);
@@ -159,8 +173,8 @@ function loadModel(file) {
       updateMaterials();
 
       const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-      modelStatus = `Loaded ${file} — source ${formatDimensions(sourceSize)}, viewer ${formatDimensions(size)}`;
-      panel.textContent = formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale);
+      modelStatus = `Loaded ${file}${appearanceMessage}`;
+      panel.textContent = formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale, appearanceMessage);
       if (renderer.xr.isPresenting) closeModelMenu();
     },
     (event) => {
@@ -180,6 +194,57 @@ function loadModel(file) {
   );
 }
 
+function applyAppearance(object, appearance) {
+  if (appearance.model !== '009' || appearance.palette !== 'GULFDAY' || !Array.isArray(appearance.primitives)) {
+    throw new Error('incompatible 009 appearance metadata');
+  }
+  const decoded = atob(appearance.palette_rgb6_base64 || '');
+  if (decoded.length !== 768) throw new Error(`GULFDAY palette has ${decoded.length} bytes, expected 768`);
+  const palette = Array.from({ length: 256 }, (_, index) => {
+    const r6 = decoded.charCodeAt(index * 3);
+    const g6 = decoded.charCodeAt(index * 3 + 1);
+    const b6 = decoded.charCodeAt(index * 3 + 2);
+    const color = new THREE.Color();
+    color.setRGB(...[r6, g6, b6].map((v) => ((v << 2) | (v >> 4)) / 255), THREE.SRGBColorSpace);
+    return new THREE.MeshBasicMaterial({ color, wireframe });
+  });
+  const diagnostic = makeDiagnosticMaterial();
+  const diagnosticNormal = makeNormalMaterial();
+  const materials = [...palette, diagnostic];
+  const normalMaterials = materials.map((_, index) => index === 256 ? diagnosticNormal : makeNormalMaterial());
+  const meshes = [];
+  object.traverse((node) => { if (node.isMesh) meshes.push(node); });
+  if (meshes.length !== 1) throw new Error(`expected one GLB mesh, found ${meshes.length}`);
+  const mesh = meshes[0];
+  const indexCount = mesh.geometry.index?.count ?? 0;
+  const triangleCount = Math.floor(indexCount / 3);
+  const rows = [...appearance.primitives].sort((a, b) => a.triangle_start - b.triangle_start);
+  let nextTriangle = 0;
+  mesh.geometry.clearGroups();
+  let diagnosticTriangles = 0;
+  for (const primitive of rows) {
+    const { triangle_start: start, triangle_count: count, source_colour: word } = primitive;
+    if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 0 || start + count > triangleCount) {
+      throw new Error(`invalid triangle range ${start}+${count} for ${triangleCount} GLB triangles`);
+    }
+    if (count === 0) continue;
+    if (start !== nextTriangle) throw new Error(`triangle range gap/overlap at ${nextTriangle}, found ${start}`);
+    const hi = (word >>> 8) & 0xff;
+    const lo = word & 0xff;
+    // The source indexed fill uses equal bytes as a solid DAC index. Zero and
+    // unequal-byte operations need draw-time state, so keep them diagnostic.
+    const materialIndex = lo !== 0 && lo === hi ? lo : 256;
+    if (materialIndex === 256) diagnosticTriangles += count;
+    mesh.geometry.addGroup(start * 3, count * 3, materialIndex);
+    nextTriangle += count;
+  }
+  if (nextTriangle !== triangleCount) throw new Error(`appearance covers ${nextTriangle}/${triangleCount} triangles`);
+  mesh.userData.viewerBaseMaterials = materials;
+  mesh.userData.viewerNormalMaterials = normalMaterials;
+  mesh.material = diagnosticNormals ? normalMaterials : materials;
+  return ` — ${appearance.palette} palette; ${triangleCount - diagnosticTriangles}/${triangleCount} indexed-color triangles, ${diagnosticTriangles} diagnostic`;
+}
+
 function disposeObject(object) {
   object.traverse((node) => {
     if (!node.isMesh) return;
@@ -189,7 +254,7 @@ function disposeObject(object) {
       ...(node.userData.viewerBaseMaterials || []),
       ...(node.userData.viewerNormalMaterials || []),
     ];
-    for (const material of materials) material?.dispose();
+    for (const material of new Set(materials)) material?.dispose();
   });
 }
 
@@ -200,16 +265,21 @@ function makeDiagnosticMaterial() {
     roughness: 0.78,
     flatShading: false,
     side: THREE.DoubleSide,
+    wireframe,
   });
+}
+
+function makeNormalMaterial() {
+  return new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, wireframe });
 }
 
 function formatDimensions(value) {
   return `${value.x.toFixed(3)} × ${value.y.toFixed(3)} × ${value.z.toFixed(3)}`;
 }
 
-function formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale) {
+function formatStatus(file, sourceSize, size, sourceMaxDimension, displayScale, appearanceMessage = '') {
   return [
-    `Aircraft model: ${file}`,
+    `Aircraft model: ${file}${appearanceMessage}`,
     `Source extent: ${formatDimensions(sourceSize)} (source units)`,
     `Viewer extent: ${formatDimensions(size)} (normalized units)`,
     `Display scale: ${displayScale.toPrecision(4)}× (source max ${sourceMaxDimension.toPrecision(4)})`,
@@ -236,18 +306,15 @@ function setWireframe(enabled) {
   updateMaterials();
   updateButton('wireframe', wireframe);
 }
-
 function setNormals(enabled) {
   diagnosticNormals = enabled;
   updateMaterials();
   updateButton('normals', diagnosticNormals);
 }
-
 function setGrid(enabled) {
   grid.visible = enabled;
   updateButton('grid', grid.visible);
 }
-
 function updateButton(name, enabled) {
   const button = document.querySelector(`[data-toggle="${name}"]`);
   if (button) button.setAttribute('aria-pressed', String(enabled));
@@ -262,7 +329,6 @@ for (const button of document.querySelectorAll('[data-toggle]')) {
     if (name === 'grid') setGrid(enabled);
   });
 }
-
 window.addEventListener('keydown', (event) => {
   const keyName = event.key.toLowerCase();
   if (keyName === 'n') setNormals(!diagnosticNormals);
@@ -277,13 +343,9 @@ function createXrHud() {
   const context = canvas.getContext('2d');
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: false,
-    side: THREE.DoubleSide,
-  });
-  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.16), material);
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.16), new THREE.MeshBasicMaterial({
+    map: texture, transparent: true, depthTest: false, side: THREE.DoubleSide,
+  }));
   hud.position.set(0, -0.22, -1.5);
   hud.renderOrder = 1000;
   hud.userData.draw = (lines) => {
@@ -318,14 +380,7 @@ function readControllers() {
   const state = [];
   const lines = menuOpen
     ? ['MODEL SELECT', 'Left stick: up/down to choose; trigger: load', 'Grip: close menu']
-    : [
-      'QUEST INPUT TEST',
-      'Right stick: roll / pitch',
-      'Left stick: yaw / collective',
-      'A/X: reset  B: help  Y: grid',
-      'Grip: model menu (open/close)',
-    ];
-
+    : ['QUEST INPUT TEST', 'Right stick: roll / pitch', 'Left stick: yaw / collective', 'A/X: reset  B: help  Y: grid', 'Grip: model menu (open/close)'];
   if (sources.length === 0) {
     lines.push('No gamepad input sources detected');
     drawHud(lines);
@@ -344,44 +399,21 @@ function readControllers() {
     const previous = previousButtons.get(hand) || {};
     const pressed = (index) => Boolean(buttons[index]?.pressed);
     const rising = (index) => pressed(index) && !previous[index];
-    const buttonText = buttons.map((button, index) => {
-      const flags = `${button.pressed ? 'P' : '-'}${button.touched ? 'T' : '-'}`;
-      return `${index}:${flags}=${(button.value ?? 0).toFixed(2)}`;
-    }).join(' ');
-
+    const buttonText = buttons.map((button, index) => `${index}:${button.pressed ? 'P' : '-'}${button.touched ? 'T' : '-'}=${(button.value ?? 0).toFixed(2)}`).join(' ');
     lines.push(`${hand}: ${gamepad.mapping || 'unmapped'} stick ${stickX.toFixed(2)}, ${stickY.toFixed(2)}`);
     lines.push(`buttons P/T=value: ${buttonText || '(none)'}`);
-    state.push({
-      hand,
-      stickX: deadZone(stickX),
-      stickY: deadZone(stickY),
-      trigger: buttons[0]?.value ?? 0,
-      grip: buttons[1]?.value ?? 0,
-    });
+    state.push({ hand, stickX: deadZone(stickX), stickY: deadZone(stickY), trigger: buttons[0]?.value ?? 0, grip: buttons[1]?.value ?? 0 });
     if (hand === 'left') leftStickY = deadZone(stickY);
-
-    if (rising(4)) resetAircraft(); // A / X
-    if (hand === 'right' && rising(5)) toggleHelp(); // B
-    if (hand === 'left' && rising(5)) setGrid(!grid.visible); // Y
-    if (rising(1)) {
-      if (menuOpen) {
-        closeModelMenu();
-      } else {
-        openModelMenu();
-      }
-    }
-
-    if (menuOpen && !modelLoading && rising(0)) {
-      // Keep the menu visible while loading so progress and failures can be read.
-      loadModel(MODEL_FILES[menuSelection]);
-    }
+    if (rising(4)) resetAircraft();
+    if (hand === 'right' && rising(5)) toggleHelp();
+    if (hand === 'left' && rising(5)) setGrid(!grid.visible);
+    if (rising(1)) menuOpen ? closeModelMenu() : openModelMenu();
+    if (menuOpen && !modelLoading && rising(0)) loadModel(MODEL_FILES[menuSelection]);
     previousButtons.set(hand, Object.fromEntries(buttons.map((button, index) => [index, Boolean(button.pressed)])));
   }
-
   if (menuOpen && Math.abs(leftStickY) > 0.55) {
     const now = performance.now();
     if (now - lastMenuNavigation > 260) {
-      // Gamepad Y is negative when pushed up. Up moves toward earlier entries.
       menuSelection = (menuSelection + (leftStickY < 0 ? -1 : 1) + MODEL_FILES.length) % MODEL_FILES.length;
       lastMenuNavigation = now;
     }
@@ -393,9 +425,7 @@ function readControllers() {
 function drawHud(lines) {
   if (menuOpen) {
     lines.push('');
-    MODEL_FILES.forEach((file, index) => {
-      lines.push(`${index === menuSelection ? '>' : ' '} ${file}${file === currentModelFile ? '  (loaded)' : ''}`);
-    });
+    MODEL_FILES.forEach((file, index) => lines.push(`${index === menuSelection ? '>' : ' '} ${file}${file === currentModelFile ? '  (loaded)' : ''}`));
     lines.push(modelStatus);
   } else {
     lines.push(`Current model: ${currentModelFile}`);
@@ -413,27 +443,17 @@ function openModelMenu() {
   menuSelection = Math.max(0, MODEL_FILES.indexOf(currentModelFile));
   xrHud.visible = true;
 }
-
 function closeModelMenu() {
   menuOpen = false;
   helpVisible = helpBeforeMenu;
   xrHud.visible = helpVisible;
 }
-
 function toggleHelp() {
   helpVisible = !helpVisible;
   if (!menuOpen) xrHud.visible = helpVisible;
 }
-
-function deadZone(value, threshold = 0.12) {
-  return Math.abs(value) < threshold ? 0 : value;
-}
-
-function resetAircraft() {
-  root.position.set(0, 0, -6);
-  root.rotation.set(0, 0, 0);
-}
-
+function deadZone(value, threshold = 0.12) { return Math.abs(value) < threshold ? 0 : value; }
+function resetAircraft() { root.position.set(0, 0, -6); root.rotation.set(0, 0, 0); }
 function updateAircraftControls(controllerState, deltaSeconds) {
   const left = controllerState.find((controller) => controller.hand === 'left');
   const right = controllerState.find((controller) => controller.hand === 'right');
@@ -453,7 +473,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
-
 const clock = new THREE.Clock();
 renderer.setAnimationLoop((timestamp) => {
   const now = Number.isFinite(timestamp) ? timestamp : performance.now();
@@ -462,8 +481,6 @@ renderer.setAnimationLoop((timestamp) => {
   if (renderer.xr.isPresenting) {
     const controllerState = readControllers();
     if (!menuOpen) updateAircraftControls(controllerState, deltaSeconds);
-  } else {
-    controls.update();
-  }
+  } else controls.update();
   renderer.render(scene, camera);
 });

@@ -4,44 +4,43 @@ A lightweight Three.js desktop and Quest 1 test viewer for prepared GLB models.
 
 ## Running locally
 
-Serve this directory, rather than opening `index.html` as a file:
+Serve this directory rather than opening `index.html` as a file:
 
 ```bash
 cd webvr/viewer
 python3 -m http.server 8080
 ```
 
-Open `http://localhost:8080/` for desktop testing. Quest 1 should use the same server over HTTPS or a trusted local-network deployment because WebXR immersive mode requires a secure context.
+Open `http://localhost:8080/` for desktop testing. Quest 1 should use HTTPS or a trusted secure local-network deployment for immersive WebXR.
 
 ## Models and appearance
 
-Place the prepared model GLBs in this directory. The static model list is `009.glb`, `058.glb`, `059.glb`, `122.glb`, `123.glb`, `138.glb`, and `139.glb`; `009.glb` remains the default.
+Place each prepared GLB in this directory. The static model list is `009.glb`, `058.glb`, `059.glb`, `122.glb`, `123.glb`, `138.glb`, and `139.glb`; `009.glb` remains the default.
 
-V1 initially applies a source-indexed diagnostic appearance to model `009.glb` using the prepared `GULFDAY` palette. Equal-byte primitive words such as `0x6868` use the low byte as a palette index. Special or unresolved words remain diagnostic colors rather than being guessed.
+Model `009.glb` loads the adjacent `009.appearance.json` carrier. It contains the supplied GULFDAY RGB6 palette and each source primitive's GLB triangle range and 16-bit source color word. Equal, nonzero color bytes map to that palette index; zero-color faces are shown in the diagnostic material because their source fill is destination-dependent. This is a useful palette-backed visual test, not a claim that every source rendering effect is reconstructed.
 
-The sidecar-to-GLB primitive mapping is kept in the viewer package as a generated JSON file, rather than embedded into the GLB geometry. This is intentional: the prepared GLB stores vertices and triangle indices, while source `colour`, `opcode`, and `glb_triangle_range` metadata remain in `world/index.json`.
+The GLB contains the geometry and index buffer. Color instructions and source-to-triangle correspondence live in the sidecar metadata and are applied by the viewer at load time. Other listed models currently use the neutral diagnostic material until their sidecars are prepared.
 
-Palette changes are not yet connected to simulation state. `GULFDAY` is the first visual test palette; `EURODAY` can be added as a preset after the 009 mapping is validated.
-
-## Quest 1 test status
-
-Immersive WebXR is confirmed working in the built-in Meta Quest Browser. Model loading, head tracking, thumbstick movement, grip-opened model menu, in-VR FPS, and the help/grid controls are implemented.
-
-## Quest controller controls
+## Quest controls
 
 - Right thumbstick: roll and pitch the displayed aircraft
-- Left thumbstick: yaw and move vertically (collective test); in the model menu, push up/down to change the selection
-- A/X: reset the displayed aircraft pose
-- B (right controller): toggle the in-VR help view
-- Y (left controller): toggle the scene grid
-- Grip/squeeze: open or close the in-VR model menu; trigger: load the highlighted model
-- Opening the model menu temporarily shows the help HUD and restores the previous help state on close
-- Analog thumbsticks, triggers, and grip buttons provide variable input
-- The HUD reports button pressed/touched state and analog values
+- Left thumbstick: yaw and vertical movement; in model menu, push up/down to change selection
+- A/X: reset pose
+- B (right): toggle the help HUD
+- Y (left): toggle grid
+- Grip: open/close the model menu; trigger: load highlighted model
+- Opening model menu shows the HUD and restores its previous visibility when closed
+- Analog thumbsticks, triggers, and grip buttons provide variable input; HUD reports values
+- Approximate render-loop FPS appears in the HUD
+
+## Browser notes
+
+- Meta Quest Browser is the confirmed test target
+- Firefox Reality 2020 appeared stuck loading GLB
+- Wolvic was tested and is currently considered unsuitable for this prototype
 
 ## Desktop controls
 
 - Drag to orbit, scroll to zoom
-- Choose a GLB from the Model list
-- Click Normals, Wireframe, or Grid, or use `N`, `W`, and `B`
-- `N` toggles normal-color diagnostics; `W` toggles wireframe; `B` toggles the grid
+- Select a model from the dropdown
+- On-screen Normals, Wireframe, and Grid buttons; shortcuts `N`, `W`, `B`
