@@ -47,7 +47,16 @@ Private prepared assets and generated appearance files must remain outside Git. 
 
 Each generated palette file combines its RGB6 table with the model mapping table; the viewer selects the active model's ranges and applies that palette. Failed appearance loads leave the neutral/prior model visible and report the failure rather than hiding the aircraft.
 
-Model 009's see-through issue was resolved with opaque `DoubleSide` palette materials. Palette colors are preliminary visual tests, not confirmed accurate.
+Model 009's see-through issue was resolved with opaque `DoubleSide` palette materials. Palette accuracy: every model has been visually checked with the DARK, DAY, GULF, PHIL, and EURO palettes on desktop and Quest; only GREY remains unverified.
+
+### Model 139: one mapping for gunship and scout
+
+The aircraft list maps both COMANCHE GUNSHIP (ID 6) and COMANCHE SCOUT (ID 7) to source model 139, and the extractor emits one appearance mapping per model ID. Seeing a single Comanche geometry in the viewer is expected: there is one `139.glb` and one shared mapping, not one variant missing. Any gunship/scout difference in the original game is equipment or runtime state, not base geometry, so no separate mappings are needed unless comparison against the source game shows otherwise.
+
+### Geometry observations
+
+- The two Apache variants (009 vs 122) are slightly different geometry: the Longbow Apache 122 shows a small rotor mast in the WebXR viewer. Whether that mast is proportionally larger than in the original game is unverified — comparing against the source game's own 3D presentation is pending.
+- The Comanche (139) is a single shared geometry for gunship and scout; it has no rotor mast in the viewer. The expectation of a mast on one variant has not been confirmed from source data — worth checking the original game's Comanche presentation before concluding the export is incomplete.
 
 Historical notes (resolved but worth keeping):
 
@@ -105,11 +114,20 @@ Controller and desktop plan:
 6. Add a few live position updates. — *not yet*
 7. Add Quest controller input and a vector HUD. **Basic local viewer controls and a toggleable help HUD are working.**
 
+## Verification status
+
+- Visual checks covered all seven models on desktop and Quest with DARK, DAY, GULF, PHIL, and EURO palettes (12 expected palettes total); both Apache variants (009 and 122) render correctly.
+- Remaining: GREY is the only unverified palette, plus explicit confirmation of the GULF/PHIL/EURO and DARK/DAY/GREY tentative groupings.
+- `webvr/tests/test_extract_viewer_appearance.py` and `webvr/viewer/appearance-ranges.test.mjs` should be re-run whenever local files are regenerated (`python3 webvr/extract_viewer_appearance.py /path/to/loose-prepared-assets --force`); the `appearance-ranges` suite is `cd webvr/viewer && node --test appearance-ranges.test.mjs`.
+- Repository hygiene is already enforced by `.gitignore`: `/webvr/viewer/*.glb`, `/webvr/viewer/*.appearance.json`, and `/webvr/viewer/local/` are ignored, and no generated asset was ever committed. `009.appearance.json` was deleted from the repo earlier and must never return in tracked form; private GLBs and palettes live only under the ignored paths. When committing, include only viewer/extractor/test source changes — never generated assets.
+
 ## Next milestone
 
-1. Regenerate local files with `--force` and copy prepared GLBs into the viewer folder.
-2. Verify colors on desktop and Quest across each model and available palette.
-3. Connect the tested controller input to a compact browser-to-Go presentation/control message protocol. Keep Go authoritative for flight state, collision, weapons, and poses. Headset tracking remains a view-only input; it should not steer the aircraft simulation.
+1. ~~Regenerate local files with `--force` and copy prepared GLBs into the viewer folder.~~ **Done; DARK, DAY, GULF, PHIL, EURO visually verified for all models.**
+2. Verify GREY (last palette) across all models on desktop and Quest; confirm or correct the tentative DARK/DAY/GREY vs GULF/PHIL/EURO grouping.
+3. Add diagnostic-triangle reporting (unresolved, destination-match, and live-memory fill words) to the viewer status panel, alongside the loaded model and active palette it already shows.
+4. Compare Apache 122's rotor mast and the Comanche 139 geometry against the original game's 3D presentation (see Geometry observations).
+5. Connect the tested controller input to a compact browser-to-Go presentation/control message protocol. Keep Go authoritative for flight state, collision, weapons, and poses. Headset tracking remains a view-only input; it should not steer the aircraft simulation.
 
 ## Quest 1 constraints
 
