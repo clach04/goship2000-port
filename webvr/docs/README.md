@@ -4,7 +4,7 @@
 
 Create a stereoscopic native-3D WebXR flight experience for Meta Quest 1.
 
-V1 uses GPU geometry in WebGL2 rather than reproducing the existing CPU-rendered 320×200 presentation. It deliberately uses a simpler visual style:
+V1 uses GPU geometry in WebGL2 rather than reproducing the existing CPU-rendered 320x200 presentation. It deliberately uses a simpler visual style:
 
 - solid-color or lightly shaded 3D geometry
 - no surface textures
@@ -39,7 +39,7 @@ original game installation
   -> WebXR browser loads assets once
 ```
 
-The prepared world bundle exports model geometry as GLB plus sidecar primitive metadata more detailed than an ordinary GLB material. See `webvr/docs/aircraft-models.md` for the confirmed aircraft-to-model mapping (009, 058, 059, 122, 123, 138, 139 — with 139 shared by both Comanche gunship and scout variants).
+The prepared world bundle exports model geometry as GLB plus sidecar primitive metadata more detailed than an ordinary GLB material. See `webvr/docs/aircraft-models.md` for the confirmed aircraft-to-model mapping (009, 058, 059, 122, 123, 138, 139 - with 139 shared by both Comanche gunship and scout variants).
 
 ## Appearance pipeline
 
@@ -55,8 +55,8 @@ The aircraft list maps both COMANCHE GUNSHIP (ID 6) and COMANCHE SCOUT (ID 7) to
 
 ### Geometry observations
 
-- The two Apache variants (009 vs 122) are slightly different geometry: the Longbow Apache 122 shows a small rotor mast in the WebXR viewer. Whether that mast is proportionally larger than in the original game is unverified — comparing against the source game's own 3D presentation is pending.
-- The Comanche (139) is a single shared geometry for gunship and scout; it has no rotor mast in the viewer. The expectation of a mast on one variant has not been confirmed from source data — worth checking the original game's Comanche presentation before concluding the export is incomplete.
+- The two Apache variants (009 vs 122) are slightly different geometry: the Longbow Apache 122 shows a small rotor mast in the WebXR viewer. Whether that mast is proportionally larger than in the original game is unverified - comparing against the source game's own 3D presentation is pending.
+- The Comanche (139) is a single shared geometry for gunship and scout; it has no rotor mast in the viewer. The expectation of a mast on one variant has not been confirmed from source data - worth checking the original game's Comanche presentation before concluding the export is incomplete.
 
 Historical notes (resolved but worth keeping):
 
@@ -88,7 +88,7 @@ Controller controls remain local viewer tests:
 - Meta/Oculus and left Menu system buttons were not exposed as app controls in the tested Quest Browser
 - Grip touch was reported only during press in the tested setup
 
-VR model menu: the viewer supports a static model list (`009.glb` default, plus `058`, `059`, `122`, `123`, `138`, `139`). Desktop users choose from a dropdown. In VR, grip opens/closes a head-locked model menu, the left thumbstick changes selection, and a trigger loads it — no visible hands or controller ray needed.
+VR model menu: the viewer supports a static model list (`009.glb` default, plus `058`, `059`, `122`, `123`, `138`, `139`). Desktop users choose from a dropdown. In VR, grip opens/closes a head-locked model menu, the left thumbstick changes selection, and a trigger loads it - no visible hands or controller ray needed.
 
 Browser observations (recorded from testing, not universal compatibility claims):
 
@@ -111,7 +111,7 @@ Controller and desktop plan:
 3. Establish native-to-WebXR coordinate and scale conversion. **Done (normalized for viewing).**
 4. Enter an immersive WebXR session on Quest 1. **Confirmed in the Meta Quest Browser.**
 5. Verify that the model has recognizable size and orientation in both eyes. **Done.**
-6. Add a few live position updates. — *not yet*
+6. Add a few live position updates. - *not yet*
 7. Add Quest controller input and a vector HUD. **Basic local viewer controls and a toggleable help HUD are working.**
 
 ## Verification status
@@ -119,7 +119,7 @@ Controller and desktop plan:
 - Visual checks covered all seven models on desktop and Quest with DARK, DAY, GULF, PHIL, and EURO palettes (12 expected palettes total); both Apache variants (009 and 122) render correctly.
 - Remaining: GREY is the only unverified palette, plus explicit confirmation of the GULF/PHIL/EURO and DARK/DAY/GREY tentative groupings.
 - `webvr/tests/test_extract_viewer_appearance.py` and `webvr/viewer/appearance-ranges.test.mjs` should be re-run whenever local files are regenerated (`python3 webvr/extract_viewer_appearance.py /path/to/loose-prepared-assets --force`); the `appearance-ranges` suite is `cd webvr/viewer && node --test appearance-ranges.test.mjs`.
-- Repository hygiene is already enforced by `.gitignore`: `/webvr/viewer/*.glb`, `/webvr/viewer/*.appearance.json`, and `/webvr/viewer/local/` are ignored, and no generated asset was ever committed. `009.appearance.json` was deleted from the repo earlier and must never return in tracked form; private GLBs and palettes live only under the ignored paths. When committing, include only viewer/extractor/test source changes — never generated assets.
+- Repository hygiene is already enforced by `.gitignore`: `/webvr/viewer/*.glb`, `/webvr/viewer/*.appearance.json`, and `/webvr/viewer/local/` are ignored, and no generated asset was ever committed. `009.appearance.json` was deleted from the repo earlier and must never return in tracked form; private GLBs and palettes live only under the ignored paths. When committing, include only viewer/extractor/test source changes - never generated assets.
 
 ## Next milestone
 
